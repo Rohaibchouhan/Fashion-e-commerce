@@ -13,12 +13,8 @@ class DatabaseSeeder extends Seeder
             SettingSeeder::class,
             CategoryBrandSeeder::class,
             ShippingMethodSeeder::class,
-            CouponSeeder::class,
-            ProductSeeder::class,
             CmsSeeder::class,
             BlogSeeder::class,
-            OrderSeeder::class,
-            ContentPopulatorSeeder::class,
         ]);
     }
 }

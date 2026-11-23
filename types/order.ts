@@ -24,6 +24,17 @@ export interface TimelineEvent {
   location?: string;
 }
 
+export interface OrderItemReview {
+  id: string;
+  rating: number;
+  title: string;
+  comment: string;
+  isVerifiedPurchase: boolean;
+  isApproved: boolean;
+  status: "approved" | "pending" | "rejected" | "hidden";
+  createdAt: string;
+}
+
 export interface OrderItem {
   id: string;
   productId: string;
@@ -36,6 +47,7 @@ export interface OrderItem {
   color: string;
   size: string;
   image: string;
+  review?: OrderItemReview | null;
 }
 
 export interface Order {

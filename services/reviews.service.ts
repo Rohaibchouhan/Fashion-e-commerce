@@ -6,6 +6,7 @@ export interface SubmitReviewPayload {
   title: string;
   comment: string;
   images?: string[];
+  order_id?: number | string;
 }
 
 export interface ReviewSubmissionResponse {
@@ -90,6 +91,23 @@ export class ReviewsService {
         canReview: !!ApiClient.getAuthToken(),
       },
       meta: res.meta || { current_page: 1, last_page: 1, total: res.data?.length || 0 },
+    };
+  }
+
+  /**
+   * Delete customer's own review.
+   */
+  public static async deleteReview(
+    productIdOrSlug: string,
+    reviewId: string | number
+  ): Promise<{ success: boolean; message: string }> {
+    const res = await ApiClient.delete<{ success: boolean; message?: string }>(
+      `/products/${encodeURIComponent(productIdOrSlug)}/reviews/${reviewId}`
+    );
+
+    return {
+      success: res.success,
+      message: res.message || "Review deleted successfully.",
     };
   }
 }

@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Heart, ShoppingBag, Eye } from "lucide-react";
+import { Heart, ShoppingBag, Eye, Star } from "lucide-react";
 import { Product } from "@/types/product";
 import { formatPrice } from "@/lib/utils";
 import { useWishlistStore } from "@/stores/wishlist-store";
@@ -147,6 +147,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className }) 
             </span>
           )}
         </div>
+
+        {/* Rating if available */}
+        {product.reviewCount > 0 ? (
+          <div className="flex items-center gap-1 mt-1 text-[11px] text-neutral-600">
+            <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+            <span className="font-bold">{product.rating.toFixed(1)}</span>
+            <span className="text-neutral-400">({product.reviewCount})</span>
+          </div>
+        ) : null}
 
         {/* Color Swatch Dots */}
         {product.colors && product.colors.length > 0 && (

@@ -48,12 +48,6 @@ Route::prefix('admin')->group(function () {
     Route::post('/login', [AdminAuthController::class, 'login'])->name('admin.login.submit')->middleware('throttle:auth.login');
     Route::post('/logout', [AdminAuthController::class, 'logout'])->name('admin.logout');
 
-    if (app()->isLocal()) {
-        Route::get('/dev-login', function () {
-            Auth::login(App\Models\User::where('email', 'admin@wearday.com')->first());
-            return redirect(request('redirect', route('admin.dashboard')));
-        });
-    }
 });
 
 // Protected Admin Portal (Requires Auth + Active User + Admin Staff Role)
@@ -82,6 +76,8 @@ Route::prefix('admin')->middleware(['auth', 'active.user', 'admin.staff'])->grou
     // Categories
     Route::get('/categories', [CategoryController::class, 'index'])->name('admin.categories');
     Route::post('/categories', [CategoryController::class, 'store'])->name('admin.categories.store');
+    Route::post('/categories/toggle-global-slider', [CategoryController::class, 'toggleGlobalSlider'])->name('admin.categories.toggle_global_slider');
+    Route::post('/categories/{category}/toggle-slider', [CategoryController::class, 'toggleSlider'])->name('admin.categories.toggle_slider');
     Route::match(['post', 'delete'], '/categories/{category}/delete', [CategoryController::class, 'destroy'])->name('admin.categories.destroy');
 
     // Brands
@@ -135,18 +131,73 @@ Route::prefix('admin')->middleware(['auth', 'active.user', 'admin.staff'])->grou
     Route::post('/coupons/{coupon}/toggle', [CouponController::class, 'toggle'])->name('admin.coupons.toggle');
     Route::match(['post', 'delete'], '/coupons/{coupon}/delete', [CouponController::class, 'destroy'])->name('admin.coupons.destroy');
 
-    // Reviews Moderation
-    Route::get('/reviews', [ReviewController::class, 'index'])->name('admin.reviews');
-    Route::post('/reviews/{review}/approve', [ReviewController::class, 'approve'])->name('admin.reviews.approve');
-    Route::post('/reviews/{review}/reject', [ReviewController::class, 'reject'])->name('admin.reviews.reject');
+    // Reviews Moderation (Guarded by reviews.moderate permission)
+    Route::middleware('permission:reviews.moderate')->group(function () {
+        Route::get('/reviews', [ReviewController::class, 'index'])->name('admin.reviews');
+        Route::get('/reviews/{review}', [ReviewController::class, 'show'])->name('admin.reviews.show');
+        Route::post('/reviews/{review}/approve', [ReviewController::class, 'approve'])->name('admin.reviews.approve');
+        Route::post('/reviews/{review}/reject', [ReviewController::class, 'reject'])->name('admin.reviews.reject');
+        Route::post('/reviews/{review}/hide', [ReviewController::class, 'hide'])->name('admin.reviews.hide');
+        Route::post('/reviews/{review}/restore', [ReviewController::class, 'restore'])->name('admin.reviews.restore');
+        Route::post('/reviews/{review}/reply', [ReviewController::class, 'reply'])->name('admin.reviews.reply');
+        Route::match(['post', 'delete'], '/reviews/{review}/delete', [ReviewController::class, 'destroy'])->name('admin.reviews.destroy');
+        Route::delete('/reviews/{review}', [ReviewController::class, 'destroy']);
+    });
 
     // CMS & Store Content
     Route::get('/cms/banners', [CmsController::class, 'banners'])->name('admin.cms.banners');
     Route::post('/cms/banners', [CmsController::class, 'storeBanner'])->name('admin.cms.banners.store');
+    // CMS Static Pages Management
     Route::get('/cms/pages', [CmsController::class, 'pages'])->name('admin.cms.pages');
+    Route::get('/cms/pages/create', [CmsController::class, 'createPage'])->name('admin.cms.pages.create');
     Route::post('/cms/pages', [CmsController::class, 'storePage'])->name('admin.cms.pages.store');
+    Route::get('/cms/pages/{page}/edit', [CmsController::class, 'editPage'])->name('admin.cms.pages.edit');
+    Route::match(['post', 'put'], '/cms/pages/{page}/update', [CmsController::class, 'updatePage'])->name('admin.cms.pages.update');
+    Route::put('/cms/pages/{page}', [CmsController::class, 'updatePage']);
+    Route::get('/cms/pages/{page}/preview', [CmsController::class, 'previewPage'])->name('admin.cms.pages.preview');
+    Route::post('/cms/pages/bulk', [CmsController::class, 'bulkPageAction'])->name('admin.cms.pages.bulk');
+    Route::match(['post', 'delete'], '/cms/pages/{page}/delete', [CmsController::class, 'destroyPage'])->name('admin.cms.pages.destroy');
+    Route::delete('/cms/pages/{page}', [CmsController::class, 'destroyPage']);
+
+    // CMS FAQs Management
+    Route::get('/cms/faqs/create', [CmsController::class, 'createFaq'])->name('admin.cms.faqs.create');
     Route::post('/cms/faqs', [CmsController::class, 'storeFaq'])->name('admin.cms.faqs.store');
+    Route::get('/cms/faqs/{faq}/edit', [CmsController::class, 'editFaq'])->name('admin.cms.faqs.edit');
+    Route::match(['post', 'put'], '/cms/faqs/{faq}/update', [CmsController::class, 'updateFaq'])->name('admin.cms.faqs.update');
+    Route::put('/cms/faqs/{faq}', [CmsController::class, 'updateFaq']);
+    Route::post('/cms/faqs/{faq}/status', [CmsController::class, 'toggleFaqStatus'])->name('admin.cms.faqs.status');
+    Route::match(['post', 'delete'], '/cms/faqs/{faq}/delete', [CmsController::class, 'destroyFaq'])->name('admin.cms.faqs.destroy');
+    Route::delete('/cms/faqs/{faq}', [CmsController::class, 'destroyFaq']);
+
+    // Editorial Stories & Styling Guides (Full CMS Module)
     Route::get('/cms/blog', [CmsController::class, 'blog'])->name('admin.cms.blog');
+    Route::get('/cms/blog/create', [CmsController::class, 'createBlog'])->name('admin.cms.blog.create');
+    Route::post('/cms/blog', [CmsController::class, 'storeBlog'])->name('admin.cms.blog.store');
+    Route::get('/cms/blog/{post}/edit', [CmsController::class, 'editBlog'])->name('admin.cms.blog.edit');
+    Route::match(['post', 'put'], '/cms/blog/{post}/update', [CmsController::class, 'updateBlog'])->name('admin.cms.blog.update');
+    Route::put('/cms/blog/{post}', [CmsController::class, 'updateBlog']);
+    Route::get('/cms/blog/{post}/preview', [CmsController::class, 'previewBlog'])->name('admin.cms.blog.preview');
+    Route::post('/cms/blog/{post}/duplicate', [CmsController::class, 'duplicateBlog'])->name('admin.cms.blog.duplicate');
+    Route::post('/cms/blog/{post}/featured', [CmsController::class, 'toggleFeatured'])->name('admin.cms.blog.featured');
+    Route::post('/cms/blog/{post}/status', [CmsController::class, 'statusBlog'])->name('admin.cms.blog.status');
+    Route::post('/cms/blog/bulk', [CmsController::class, 'bulkAction'])->name('admin.cms.blog.bulk');
+    Route::match(['post', 'delete'], '/cms/blog/{post}/delete', [CmsController::class, 'destroyBlog'])->name('admin.cms.blog.destroy');
+    Route::delete('/cms/blog/{post}', [CmsController::class, 'destroyBlog']);
+    Route::post('/cms/blog/upload-image', [CmsController::class, 'uploadImage'])->name('admin.cms.blog.upload_image');
+    Route::get('/cms/blog/media-library', [CmsController::class, 'mediaLibrary'])->name('admin.cms.blog.media_library');
+    Route::post('/cms/blog/media-library/delete', [CmsController::class, 'deleteMedia'])->name('admin.cms.blog.media_library.delete');
+
+    // Category Management (Dedicated Page)
+    Route::get('/cms/blog/categories', [CmsController::class, 'categories'])->name('admin.cms.blog.categories');
+    Route::post('/cms/blog/categories', [CmsController::class, 'storeCategory'])->name('admin.cms.blog.categories.store');
+    Route::match(['post', 'put'], '/cms/blog/categories/{category}/update', [CmsController::class, 'updateCategory'])->name('admin.cms.blog.categories.update');
+    Route::match(['post', 'delete'], '/cms/blog/categories/{category}/delete', [CmsController::class, 'destroyCategory'])->name('admin.cms.blog.categories.destroy');
+
+    // Tag Management (Dedicated Page)
+    Route::get('/cms/blog/tags', [CmsController::class, 'tags'])->name('admin.cms.blog.tags');
+    Route::post('/cms/blog/tags', [CmsController::class, 'storeTag'])->name('admin.cms.blog.tags.store');
+    Route::match(['post', 'put'], '/cms/blog/tags/{tag}/update', [CmsController::class, 'updateTag'])->name('admin.cms.blog.tags.update');
+    Route::match(['post', 'delete'], '/cms/blog/tags/{tag}/delete', [CmsController::class, 'destroyTag'])->name('admin.cms.blog.tags.destroy');
 
     // Settings
     Route::get('/settings', [SettingController::class, 'index'])->name('admin.settings');

@@ -22,6 +22,7 @@ class Category extends Model
         'sort_order',
         'is_active',
         'is_featured',
+        'show_in_homepage_slider',
         'seo_title',
         'seo_description',
     ];
@@ -29,6 +30,7 @@ class Category extends Model
     protected $casts = [
         'is_active' => 'boolean',
         'is_featured' => 'boolean',
+        'show_in_homepage_slider' => 'boolean',
         'sort_order' => 'integer',
     ];
 

@@ -78,7 +78,7 @@ class ProductResource extends JsonResource
                 : $this->reviews()->where('is_approved', true)->latest()->take(10)->with('user')->get()
             )->map(fn ($r) => [
                 'id' => (string) $r->id,
-                'author' => $r->user?->name ?? 'Verified Buyer',
+                'author' => $r->user?->name ?? 'Customer',
                 'rating' => (int) $r->rating,
                 'date' => $r->created_at->format('M d, Y'),
                 'title' => $r->title,

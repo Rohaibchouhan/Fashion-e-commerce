@@ -5,10 +5,16 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class ProductReview extends Model
 {
-    use HasFactory;
+    use HasFactory, SoftDeletes;
+
+    public const STATUS_PENDING = 'pending';
+    public const STATUS_APPROVED = 'approved';
+    public const STATUS_REJECTED = 'rejected';
+    public const STATUS_HIDDEN = 'hidden';
 
     protected $fillable = [
         'product_id',
@@ -17,6 +23,7 @@ class ProductReview extends Model
         'rating',
         'title',
         'comment',
+        'status',
         'is_verified_purchase',
         'is_approved',
         'admin_reply',
@@ -47,16 +54,48 @@ class ProductReview extends Model
 
     public function scopeApproved($query)
     {
-        return $query->where('is_approved', true);
+        return $query->where('status', self::STATUS_APPROVED)
+            ->where('is_approved', true);
+    }
+
+    public function scopePending($query)
+    {
+        return $query->where('status', self::STATUS_PENDING);
+    }
+
+    public function scopeRejected($query)
+    {
+        return $query->where('status', self::STATUS_REJECTED);
+    }
+
+    public function scopeHidden($query)
+    {
+        return $query->where('status', self::STATUS_HIDDEN);
     }
 
     protected static function booted(): void
     {
+        static::saving(function (ProductReview $review) {
+            if ($review->isDirty('status')) {
+                $review->is_approved = ($review->status === self::STATUS_APPROVED);
+            } elseif ($review->isDirty('is_approved')) {
+                $review->status = $review->is_approved ? self::STATUS_APPROVED : self::STATUS_PENDING;
+            }
+
+            if (!$review->status) {
+                $review->status = $review->is_approved ? self::STATUS_APPROVED : self::STATUS_PENDING;
+            }
+        });
+
         static::saved(function (ProductReview $review) {
             $review->product?->updateReviewStats();
         });
 
         static::deleted(function (ProductReview $review) {
+            $review->product?->updateReviewStats();
+        });
+
+        static::restored(function (ProductReview $review) {
             $review->product?->updateReviewStats();
         });
     }
@@ -66,4 +105,3 @@ class ProductReview extends Model
         $this->product?->updateReviewStats();
     }
 }
-

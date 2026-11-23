@@ -84,5 +84,14 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute($max)->by($email ? strtolower($email) . '|' . $request->ip() : $request->ip()),
             ];
         });
+
+        // Review Submission Rate Limiter (6 per minute per customer, 12 per minute per IP)
+        RateLimiter::for('reviews.submit', function (Request $request) {
+            $user = $request->user();
+            return [
+                Limit::perMinute(6)->by($user ? (string) $user->id : $request->ip()),
+                Limit::perMinute(12)->by($request->ip()),
+            ];
+        });
     }
 }

@@ -4,12 +4,18 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Banner;
+use App\Models\BlogCategory;
 use App\Models\BlogPost;
+use App\Models\BlogTag;
 use App\Models\Faq;
 use App\Models\HomepageSection;
 use App\Models\Page;
+use App\Models\Product;
 use App\Models\TrustBadge;
+use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class CmsController extends Controller
@@ -38,28 +44,191 @@ class CmsController extends Controller
         return back()->with('success', 'Banner created.');
     }
 
-    public function pages()
+    public function pages(Request $request)
     {
-        $pages = Page::latest()->paginate(10);
-        $faqs = Faq::orderBy('sort_order')->get();
+        $activeTab = $request->query('tab', 'pages');
 
-        return view('admin.cms.pages', compact('pages', 'faqs'));
+        // Page query & filters
+        $pageQuery = Page::query();
+        if ($request->filled('search')) {
+            $term = trim($request->search);
+            $pageQuery->where(function ($q) use ($term) {
+                $q->where('title', 'like', "%{$term}%")
+                  ->orWhere('slug', 'like', "%{$term}%")
+                  ->orWhere('excerpt', 'like', "%{$term}%")
+                  ->orWhere('content', 'like', "%{$term}%");
+            });
+        }
+        if ($request->filled('status') && $request->status !== 'all') {
+            if ($request->status === 'published') {
+                $pageQuery->where('is_published', true);
+            } elseif ($request->status === 'draft') {
+                $pageQuery->where('is_published', false);
+            }
+        }
+        $sort = $request->query('sort', 'updated');
+        match ($sort) {
+            'title' => $pageQuery->orderBy('title', 'asc'),
+            'created' => $pageQuery->orderBy('created_at', 'desc'),
+            default => $pageQuery->orderBy('updated_at', 'desc'),
+        };
+        $pages = $pageQuery->paginate(15)->withQueryString();
+
+        // Real Metrics
+        $totalPages = Page::count();
+        $publishedPages = Page::where('is_published', true)->count();
+        $draftPages = Page::where('is_published', false)->count();
+        $recentUpdates = Page::where('updated_at', '>=', now()->subDays(7))->count();
+
+        // FAQ query & filters
+        $faqQuery = Faq::query();
+        if ($request->filled('faq_search')) {
+            $term = trim($request->faq_search);
+            $faqQuery->where(function ($q) use ($term) {
+                $q->where('question', 'like', "%{$term}%")
+                  ->orWhere('answer', 'like', "%{$term}%");
+            });
+        }
+        if ($request->filled('category') && $request->category !== 'all') {
+            $faqQuery->where('category', $request->category);
+        }
+        $faqs = $faqQuery->orderBy('sort_order')->orderBy('id', 'desc')->paginate(20, ['*'], 'faq_page')->withQueryString();
+        $totalFaqs = Faq::count();
+        $activeFaqs = Faq::where('is_active', true)->count();
+
+        return view('admin.cms.pages.index', compact(
+            'pages',
+            'faqs',
+            'activeTab',
+            'totalPages',
+            'publishedPages',
+            'draftPages',
+            'recentUpdates',
+            'totalFaqs',
+            'activeFaqs'
+        ));
+    }
+
+    public function createPage()
+    {
+        return view('admin.cms.pages.create');
     }
 
     public function storePage(Request $request)
     {
         $validated = $request->validate([
             'title' => 'required|string|max:200',
-            'excerpt' => 'nullable|string|max:300',
+            'slug' => 'nullable|string|max:200|unique:pages,slug',
             'content' => 'required|string',
+            'excerpt' => 'nullable|string|max:500',
+            'is_published' => 'nullable|boolean',
             'meta_title' => 'nullable|string|max:200',
-            'meta_description' => 'nullable|string|max:300',
+            'meta_description' => 'nullable|string|max:500',
         ]);
 
-        $validated['slug'] = Str::slug($validated['title']);
-        Page::create($validated);
+        $validated['slug'] = !empty($validated['slug'])
+            ? Str::slug($validated['slug'])
+            : Str::slug($validated['title']);
 
-        return back()->with('success', 'Page created.');
+        // Check button action
+        if ($request->input('action') === 'draft') {
+            $validated['is_published'] = false;
+        } elseif ($request->input('action') === 'publish') {
+            $validated['is_published'] = true;
+        } else {
+            $validated['is_published'] = $request->boolean('is_published', true);
+        }
+
+        $page = Page::create($validated);
+
+        return redirect()->route('admin.cms.pages')
+            ->with('success', "Page '{$page->title}' created successfully.");
+    }
+
+    public function editPage(Page $page)
+    {
+        return view('admin.cms.pages.edit', compact('page'));
+    }
+
+    public function updatePage(Request $request, Page $page)
+    {
+        $validated = $request->validate([
+            'title' => 'required|string|max:200',
+            'slug' => 'nullable|string|max:200|unique:pages,slug,' . $page->id,
+            'content' => 'required|string',
+            'excerpt' => 'nullable|string|max:500',
+            'is_published' => 'nullable|boolean',
+            'meta_title' => 'nullable|string|max:200',
+            'meta_description' => 'nullable|string|max:500',
+        ]);
+
+        if (!empty($validated['slug'])) {
+            $validated['slug'] = Str::slug($validated['slug']);
+        } else {
+            $validated['slug'] = $page->slug;
+        }
+
+        if ($request->input('action') === 'draft') {
+            $validated['is_published'] = false;
+        } elseif ($request->input('action') === 'publish') {
+            $validated['is_published'] = true;
+        } elseif ($request->has('is_published')) {
+            $validated['is_published'] = $request->boolean('is_published');
+        }
+
+        $page->update($validated);
+
+        return redirect()->route('admin.cms.pages')
+            ->with('success', "Page '{$page->title}' updated successfully.");
+    }
+
+    public function destroyPage(Page $page)
+    {
+        $title = $page->title;
+        $page->delete();
+
+        return redirect()->route('admin.cms.pages')
+            ->with('success', "Page '{$title}' has been removed.");
+    }
+
+    public function previewPage(Page $page)
+    {
+        return view('admin.cms.pages.preview', compact('page'));
+    }
+
+    public function bulkPageAction(Request $request)
+    {
+        $action = $request->input('bulk_action');
+        $ids = $request->input('selected_pages', []);
+
+        if (empty($ids) || !is_array($ids)) {
+            return back()->with('error', 'Please select at least one page.');
+        }
+
+        if ($action === 'publish') {
+            Page::whereIn('id', $ids)->update(['is_published' => true]);
+            return back()->with('success', count($ids) . ' pages published.');
+        } elseif ($action === 'draft') {
+            Page::whereIn('id', $ids)->update(['is_published' => false]);
+            return back()->with('success', count($ids) . ' pages moved to draft.');
+        } elseif ($action === 'delete') {
+            Page::whereIn('id', $ids)->delete();
+            return back()->with('success', count($ids) . ' pages permanently deleted.');
+        }
+
+        return back();
+    }
+
+    public function createFaq()
+    {
+        $categories = [
+            'sizing' => 'Sizing & Measurement',
+            'shipping' => 'Shipping & Delivery',
+            'returns' => 'Returns & Exchanges',
+            'orders' => 'Orders & Payments',
+        ];
+
+        return view('admin.cms.faqs.create', compact('categories'));
     }
 
     public function storeFaq(Request $request)
@@ -67,17 +236,863 @@ class CmsController extends Controller
         $validated = $request->validate([
             'question' => 'required|string|max:255',
             'answer' => 'required|string',
-            'category' => 'required|string',
+            'category' => 'required|in:sizing,shipping,returns,orders',
+            'sort_order' => 'nullable|integer',
+            'is_active' => 'nullable|boolean',
         ]);
 
-        Faq::create($validated);
-        return back()->with('success', 'FAQ entry added.');
+        $validated['sort_order'] = $validated['sort_order'] ?? 0;
+        $validated['is_active'] = $request->has('is_active') ? $request->boolean('is_active') : true;
+
+        $faq = Faq::create($validated);
+
+        return redirect()->route('admin.cms.pages', ['tab' => 'faqs'])
+            ->with('success', 'FAQ question created successfully.');
     }
 
-    public function blog()
+    public function editFaq(Faq $faq)
     {
-        $posts = BlogPost::with(['category', 'author'])->latest()->paginate(15);
-        return view('admin.cms.blog', compact('posts'));
+        $categories = [
+            'sizing' => 'Sizing & Measurement',
+            'shipping' => 'Shipping & Delivery',
+            'returns' => 'Returns & Exchanges',
+            'orders' => 'Orders & Payments',
+        ];
+
+        return view('admin.cms.faqs.edit', compact('faq', 'categories'));
+    }
+
+    public function updateFaq(Request $request, Faq $faq)
+    {
+        $validated = $request->validate([
+            'question' => 'required|string|max:255',
+            'answer' => 'required|string',
+            'category' => 'required|in:sizing,shipping,returns,orders',
+            'sort_order' => 'nullable|integer',
+            'is_active' => 'nullable|boolean',
+        ]);
+
+        $validated['sort_order'] = $validated['sort_order'] ?? $faq->sort_order;
+        $validated['is_active'] = $request->has('is_active') ? $request->boolean('is_active') : false;
+
+        $faq->update($validated);
+
+        return redirect()->route('admin.cms.pages', ['tab' => 'faqs'])
+            ->with('success', 'FAQ question updated successfully.');
+    }
+
+    public function destroyFaq(Faq $faq)
+    {
+        $faq->delete();
+
+        return redirect()->route('admin.cms.pages', ['tab' => 'faqs'])
+            ->with('success', 'FAQ question removed.');
+    }
+
+    public function toggleFaqStatus(Faq $faq)
+    {
+        $faq->is_active = !$faq->is_active;
+        $faq->save();
+
+        if (request()->wantsJson()) {
+            return response()->json([
+                'success' => true,
+                'is_active' => $faq->is_active,
+            ]);
+        }
+
+        return back()->with('success', 'FAQ status updated.');
+    }
+
+    // =========================================================================
+    // EDITORIAL STORIES & STYLING GUIDES (MAIN LISTING DASHBOARD)
+    // =========================================================================
+
+    public function blog(Request $request)
+    {
+        // Real database statistics counters
+        $totalCount = BlogPost::count();
+        $publishedCount = BlogPost::where('status', 'published')->count();
+        $draftCount = BlogPost::where('status', 'draft')->count();
+        $scheduledCount = BlogPost::where('status', 'scheduled')->count();
+        $archivedCount = BlogPost::where('status', 'archived')->count();
+
+        $query = BlogPost::with(['category', 'author', 'tags']);
+
+        // Search by title, excerpt, author name, or tag name
+        if ($request->filled('search')) {
+            $term = trim($request->search);
+            $query->where(function ($q) use ($term) {
+                $q->where('title', 'like', "%{$term}%")
+                  ->orWhere('excerpt', 'like', "%{$term}%")
+                  ->orWhereHas('author', fn ($aq) => $aq->where('name', 'like', "%{$term}%"))
+                  ->orWhereHas('tags', fn ($tq) => $tq->where('name', 'like', "%{$term}%"));
+            });
+        }
+
+        // Filter by category
+        if ($request->filled('category_id') && $request->category_id !== 'all') {
+            $query->where('category_id', $request->category_id);
+        }
+
+        // Filter by status
+        if ($request->filled('status') && $request->status !== 'all') {
+            $query->where('status', $request->status);
+        }
+
+        // Filter by tag
+        if ($request->filled('tag_id') && $request->tag_id !== 'all') {
+            $query->whereHas('tags', fn ($tq) => $tq->where('blog_tags.id', $request->tag_id));
+        }
+
+        // Sort
+        $sort = $request->input('sort', 'newest');
+        if ($sort === 'oldest') {
+            $query->oldest('id');
+        } elseif ($sort === 'most_viewed') {
+            $query->orderByDesc('view_count');
+        } elseif ($sort === 'title_asc') {
+            $query->orderBy('title', 'asc');
+        } else {
+            $query->latest('id');
+        }
+
+        $posts = $query->paginate(10)->withQueryString();
+        $categories = BlogCategory::withCount('posts')->orderBy('name')->get();
+        $tags = BlogTag::withCount('posts')->orderBy('name')->get();
+
+        return view('admin.cms.blog.index', compact(
+            'posts',
+            'categories',
+            'tags',
+            'totalCount',
+            'publishedCount',
+            'draftCount',
+            'scheduledCount',
+            'archivedCount'
+        ));
+    }
+
+    // =========================================================================
+    // DEDICATED ADD STORY PAGE (SUMMERNOTE WYSIWYG)
+    // =========================================================================
+
+    public function createBlog()
+    {
+        $categories = BlogCategory::where('is_active', true)->orderBy('name')->get();
+        $tags = BlogTag::orderBy('name')->get();
+        $authors = User::orderBy('name')->get(['id', 'name', 'email']);
+
+        return view('admin.cms.blog.create', compact('categories', 'tags', 'authors'));
+    }
+
+    public function storeBlog(Request $request)
+    {
+        $validated = $request->validate([
+            'title' => 'required|string|max:255',
+            'slug' => 'nullable|string|max:255|unique:blog_posts,slug',
+            'category_id' => 'required|exists:blog_categories,id',
+            'author_id' => 'nullable|exists:users,id',
+            'excerpt' => 'required|string|max:600',
+            'content' => 'required|string',
+            'featured_image' => 'nullable|string|max:500',
+            'status' => 'required|in:draft,published,scheduled,archived',
+            'scheduled_at' => 'nullable|required_if:status,scheduled|date',
+            'published_at' => 'nullable|date',
+            'meta_title' => 'nullable|string|max:255',
+            'meta_description' => 'nullable|string|max:600',
+            'canonical_url' => 'nullable|url|max:255',
+            'social_image' => 'nullable|string|max:500',
+            'is_featured' => 'nullable|boolean',
+            'allow_comments' => 'nullable|boolean',
+            'tag_ids' => 'nullable|array',
+            'tag_ids.*' => 'exists:blog_tags,id',
+        ]);
+
+        $slug = !empty($validated['slug']) ? Str::slug($validated['slug']) : Str::slug($validated['title']);
+        $originalSlug = $slug;
+        $count = 1;
+        while (BlogPost::where('slug', $slug)->exists()) {
+            $slug = "{$originalSlug}-" . (++$count);
+        }
+
+        $status = $validated['status'];
+        $isPublished = ($status === 'published');
+        $publishedAt = null;
+        $scheduledAt = null;
+
+        if ($status === 'published') {
+            $publishedAt = !empty($validated['published_at']) ? Carbon::parse($validated['published_at']) : now();
+        } elseif ($status === 'scheduled') {
+            $scheduledAt = Carbon::parse($validated['scheduled_at']);
+        }
+
+        // Sanitize Summernote HTML content
+        $cleanContent = $this->sanitizeHtml($validated['content']);
+
+        $post = BlogPost::create([
+            'title' => $validated['title'],
+            'slug' => $slug,
+            'category_id' => $validated['category_id'],
+            'author_id' => $validated['author_id'] ?? auth()->id() ?? 1,
+            'excerpt' => $validated['excerpt'],
+            'content' => $cleanContent,
+            'featured_image' => $validated['featured_image'] ?: 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=800&auto=format&fit=crop&q=80',
+            'status' => $status,
+            'is_published' => $isPublished,
+            'published_at' => $publishedAt,
+            'scheduled_at' => $scheduledAt,
+            'meta_title' => $validated['meta_title'] ?? null,
+            'meta_description' => $validated['meta_description'] ?? null,
+            'canonical_url' => $validated['canonical_url'] ?? null,
+            'social_image' => $validated['social_image'] ?? null,
+            'is_featured' => $request->boolean('is_featured'),
+            'allow_comments' => $request->has('allow_comments') ? $request->boolean('allow_comments') : true,
+        ]);
+
+        if ($request->has('tag_ids')) {
+            $post->tags()->sync($request->input('tag_ids'));
+        }
+
+        return redirect()->route('admin.cms.blog')->with('success', "Story '{$post->title}' created successfully.");
+    }
+
+    // =========================================================================
+    // DEDICATED EDIT STORY PAGE
+    // =========================================================================
+
+    public function editBlog(BlogPost $post)
+    {
+        $post->load(['category', 'author', 'tags']);
+        $categories = BlogCategory::where('is_active', true)->orderBy('name')->get();
+        $tags = BlogTag::orderBy('name')->get();
+        $authors = User::orderBy('name')->get(['id', 'name', 'email']);
+
+        $wordCount = str_word_count(strip_tags($post->content ?? $post->excerpt ?? ''));
+        $readingTime = max(1, (int) ceil($wordCount / 200));
+
+        return view('admin.cms.blog.edit', compact('post', 'categories', 'tags', 'authors', 'wordCount', 'readingTime'));
+    }
+
+    public function updateBlog(Request $request, BlogPost $post)
+    {
+        $validated = $request->validate([
+            'title' => 'required|string|max:255',
+            'slug' => 'nullable|string|max:255|unique:blog_posts,slug,' . $post->id,
+            'category_id' => 'required|exists:blog_categories,id',
+            'author_id' => 'nullable|exists:users,id',
+            'excerpt' => 'required|string|max:600',
+            'content' => 'required|string',
+            'featured_image' => 'nullable|string|max:500',
+            'status' => 'required|in:draft,published,scheduled,archived',
+            'scheduled_at' => 'nullable|required_if:status,scheduled|date',
+            'published_at' => 'nullable|date',
+            'meta_title' => 'nullable|string|max:255',
+            'meta_description' => 'nullable|string|max:600',
+            'canonical_url' => 'nullable|url|max:255',
+            'social_image' => 'nullable|string|max:500',
+            'is_featured' => 'nullable|boolean',
+            'allow_comments' => 'nullable|boolean',
+            'tag_ids' => 'nullable|array',
+            'tag_ids.*' => 'exists:blog_tags,id',
+        ]);
+
+        if (!empty($validated['slug'])) {
+            $slug = Str::slug($validated['slug']);
+        } else {
+            $slug = Str::slug($validated['title']);
+        }
+
+        if ($slug !== $post->slug) {
+            $originalSlug = $slug;
+            $count = 1;
+            while (BlogPost::where('slug', $slug)->where('id', '!=', $post->id)->exists()) {
+                $slug = "{$originalSlug}-" . (++$count);
+            }
+            $post->slug = $slug;
+        }
+
+        $status = $validated['status'];
+        $post->title = $validated['title'];
+        $post->category_id = $validated['category_id'];
+        if (!empty($validated['author_id'])) {
+            $post->author_id = $validated['author_id'];
+        }
+        $post->excerpt = $validated['excerpt'];
+        $post->content = $this->sanitizeHtml($validated['content']);
+        if (isset($validated['featured_image'])) {
+            $post->featured_image = $validated['featured_image'];
+        }
+        $post->status = $status;
+        $post->is_featured = $request->boolean('is_featured');
+        $post->allow_comments = $request->has('allow_comments') ? $request->boolean('allow_comments') : true;
+        $post->meta_title = $validated['meta_title'] ?? null;
+        $post->meta_description = $validated['meta_description'] ?? null;
+        $post->canonical_url = $validated['canonical_url'] ?? null;
+        $post->social_image = $validated['social_image'] ?? null;
+
+        if ($status === 'published') {
+            $post->is_published = true;
+            $post->published_at = !empty($validated['published_at']) ? Carbon::parse($validated['published_at']) : ($post->published_at ?? now());
+            $post->scheduled_at = null;
+        } elseif ($status === 'scheduled') {
+            $post->is_published = false;
+            $post->scheduled_at = Carbon::parse($validated['scheduled_at']);
+            $post->published_at = null;
+        } elseif ($status === 'draft') {
+            $post->is_published = false;
+            $post->scheduled_at = null;
+        } elseif ($status === 'archived') {
+            $post->is_published = false;
+        }
+
+        $post->touch();
+        $post->save();
+
+        if ($request->has('tag_ids')) {
+            $post->tags()->sync($request->input('tag_ids'));
+        } else {
+            $post->tags()->sync([]);
+        }
+
+        return redirect()->route('admin.cms.blog')->with('success', "Story '{$post->title}' updated successfully.");
+    }
+
+    public function statusBlog(Request $request, BlogPost $post)
+    {
+        $validated = $request->validate([
+            'status' => 'required|in:draft,published,scheduled,archived',
+        ]);
+
+        $status = $validated['status'];
+        $post->status = $status;
+
+        if ($status === 'published') {
+            $post->is_published = true;
+            if (!$post->published_at) {
+                $post->published_at = now();
+            }
+            $post->scheduled_at = null;
+        } elseif ($status === 'draft') {
+            $post->is_published = false;
+            $post->scheduled_at = null;
+        } elseif ($status === 'archived') {
+            $post->is_published = false;
+        }
+
+        $post->save();
+
+        return back()->with('success', "Story status updated to '{$status}'.");
+    }
+
+    public function toggleFeatured(BlogPost $post)
+    {
+        $post->is_featured = !$post->is_featured;
+        $post->save();
+
+        $state = $post->is_featured ? 'marked as featured' : 'unmarked as featured';
+        return back()->with('success', "Story '{$post->title}' {$state}.");
+    }
+
+    public function duplicateBlog(BlogPost $post)
+    {
+        $post->load('tags');
+        $newTitle = "{$post->title} (Copy)";
+        $newSlug = Str::slug($newTitle);
+        $originalSlug = $newSlug;
+        $count = 1;
+        while (BlogPost::where('slug', $newSlug)->exists()) {
+            $newSlug = "{$originalSlug}-" . (++$count);
+        }
+
+        $newPost = BlogPost::create([
+            'title' => $newTitle,
+            'slug' => $newSlug,
+            'category_id' => $post->category_id,
+            'author_id' => auth()->id() ?? $post->author_id,
+            'excerpt' => $post->excerpt,
+            'content' => $post->content,
+            'featured_image' => $post->featured_image,
+            'status' => 'draft',
+            'is_published' => false,
+            'published_at' => null,
+            'scheduled_at' => null,
+            'is_featured' => false,
+            'allow_comments' => $post->allow_comments,
+            'meta_title' => $post->meta_title,
+            'meta_description' => $post->meta_description,
+            'canonical_url' => $post->canonical_url,
+            'social_image' => $post->social_image,
+            'view_count' => 0,
+        ]);
+
+        $newPost->tags()->sync($post->tags->pluck('id')->toArray());
+
+        return redirect()->route('admin.cms.blog')->with('success', "Story duplicated as draft: '{$newTitle}'.");
+    }
+
+    public function bulkAction(Request $request)
+    {
+        $validated = $request->validate([
+            'action' => 'required|in:publish,draft,archive,delete,assign_category,assign_tags',
+            'ids' => 'required|array',
+            'ids.*' => 'exists:blog_posts,id',
+            'bulk_category_id' => 'nullable|exists:blog_categories,id',
+            'bulk_tag_ids' => 'nullable|array',
+            'bulk_tag_ids.*' => 'exists:blog_tags,id',
+        ]);
+
+        $ids = $validated['ids'];
+        $action = $validated['action'];
+        $count = count($ids);
+
+        if ($action === 'publish') {
+            BlogPost::whereIn('id', $ids)->update([
+                'status' => 'published',
+                'is_published' => true,
+                'published_at' => now(),
+                'scheduled_at' => null,
+            ]);
+            $msg = "Successfully published {$count} story(s).";
+        } elseif ($action === 'draft') {
+            BlogPost::whereIn('id', $ids)->update([
+                'status' => 'draft',
+                'is_published' => false,
+                'scheduled_at' => null,
+            ]);
+            $msg = "Successfully set {$count} story(s) to draft.";
+        } elseif ($action === 'archive') {
+            BlogPost::whereIn('id', $ids)->update([
+                'status' => 'archived',
+                'is_published' => false,
+            ]);
+            $msg = "Successfully archived {$count} story(s).";
+        } elseif ($action === 'delete') {
+            foreach (BlogPost::whereIn('id', $ids)->get() as $post) {
+                $post->tags()->detach();
+                $post->delete();
+            }
+            $msg = "Successfully deleted {$count} story(s).";
+        } elseif ($action === 'assign_category' && !empty($validated['bulk_category_id'])) {
+            BlogPost::whereIn('id', $ids)->update(['category_id' => $validated['bulk_category_id']]);
+            $msg = "Successfully assigned category to {$count} story(s).";
+        } elseif ($action === 'assign_tags' && !empty($validated['bulk_tag_ids'])) {
+            foreach (BlogPost::whereIn('id', $ids)->get() as $post) {
+                $post->tags()->syncWithoutDetaching($validated['bulk_tag_ids']);
+            }
+            $msg = "Successfully assigned tags to {$count} story(s).";
+        } else {
+            $msg = "Bulk operation processed.";
+        }
+
+        return redirect()->route('admin.cms.blog')->with('success', $msg);
+    }
+
+    public function destroyBlog(BlogPost $post)
+    {
+        $title = $post->title;
+        $post->tags()->detach();
+        $post->delete();
+
+        return redirect()->route('admin.cms.blog')->with('success', "Story '{$title}' removed.");
+    }
+
+    public function previewBlog(BlogPost $post)
+    {
+        $post->load(['category', 'author', 'tags']);
+
+        $wordCount = str_word_count(strip_tags($post->content ?? $post->excerpt ?? ''));
+        $readingTime = max(1, (int) ceil($wordCount / 200));
+
+        // Curated active products preview
+        $products = Product::with(['images', 'brand'])->where('is_active', true)->take(3)->get();
+
+        return view('admin.cms.blog.preview', compact('post', 'readingTime', 'wordCount', 'products'));
+    }
+
+    // =========================================================================
+    // EDITORIAL MEDIA LIBRARY & IMAGE UPLOADER ENDPOINTS
+    // =========================================================================
+
+    public function uploadImage(Request $request)
+    {
+        $request->validate([
+            'image' => 'required|image|mimes:jpeg,png,jpg,gif,webp,svg|max:5120',
+        ]);
+
+        if ($request->hasFile('image')) {
+            $file = $request->file('image');
+            
+            // Ensure directory exists
+            if (!Storage::disk('public')->exists('blog')) {
+                Storage::disk('public')->makeDirectory('blog');
+            }
+
+            $originalName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
+            $cleanName = Str::slug($originalName);
+            $extension = $file->getClientOriginalExtension();
+            $filename = time() . '_' . ($cleanName ? substr($cleanName, 0, 30) : Str::random(8)) . '.' . $extension;
+
+            $path = $file->storeAs('blog', $filename, 'public');
+            $url = asset('storage/' . $path);
+
+            return response()->json([
+                'success' => true,
+                'url' => $url,
+                'filename' => $filename,
+                'original_name' => $file->getClientOriginalName(),
+                'size' => $this->formatBytes($file->getSize()),
+                'path' => $path,
+            ]);
+        }
+
+        return response()->json(['success' => false, 'message' => 'No image uploaded.'], 400);
+    }
+
+    public function mediaLibrary(Request $request)
+    {
+        $search = strtolower(trim($request->query('search', '')));
+
+        if (!Storage::disk('public')->exists('blog')) {
+            Storage::disk('public')->makeDirectory('blog');
+        }
+
+        $files = Storage::disk('public')->files('blog');
+        if (Storage::disk('public')->exists('media')) {
+            $files = array_merge($files, Storage::disk('public')->files('media'));
+        }
+
+        $items = [];
+        foreach ($files as $file) {
+            $ext = strtolower(pathinfo($file, PATHINFO_EXTENSION));
+            if (!in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'])) {
+                continue;
+            }
+
+            $basename = basename($file);
+            if ($search && !str_contains(strtolower($basename), $search)) {
+                continue;
+            }
+
+            $sizeBytes = Storage::disk('public')->size($file);
+            $lastModified = Storage::disk('public')->lastModified($file);
+
+            $items[] = [
+                'url' => asset('storage/' . $file),
+                'filename' => $basename,
+                'path' => $file,
+                'size' => $this->formatBytes($sizeBytes),
+                'bytes' => $sizeBytes,
+                'extension' => $ext,
+                'updated_at' => date('M d, Y h:i A', $lastModified),
+                'timestamp' => $lastModified,
+                'source' => 'upload',
+            ];
+        }
+
+        // Sort uploads newest first
+        usort($items, fn($a, $b) => $b['timestamp'] <=> $a['timestamp']);
+
+        // Curated Editorial styling and magazine assets
+        $curated = [
+            [
+                'url' => 'https://images.unsplash.com/photo-1507679799987-c73779587ccf?w=1200&auto=format&fit=crop&q=80',
+                'filename' => 'men-tailored-suit-editorial.jpg',
+                'size' => '840 KB',
+                'updated_at' => 'Curated Editorial',
+                'source' => 'editorial',
+            ],
+            [
+                'url' => 'https://images.unsplash.com/photo-1516257984-b1b4d707412e?w=1200&auto=format&fit=crop&q=80',
+                'filename' => 'casual-layering-denim-street.jpg',
+                'size' => '910 KB',
+                'updated_at' => 'Curated Editorial',
+                'source' => 'editorial',
+            ],
+            [
+                'url' => 'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=1200&auto=format&fit=crop&q=80',
+                'filename' => 'french-linen-summer-palette.jpg',
+                'size' => '760 KB',
+                'updated_at' => 'Curated Editorial',
+                'source' => 'editorial',
+            ],
+            [
+                'url' => 'https://images.unsplash.com/photo-1434389677669-e08b4cac3105?w=1200&auto=format&fit=crop&q=80',
+                'filename' => 'cashmere-wool-care-flatlay.jpg',
+                'size' => '1.1 MB',
+                'updated_at' => 'Curated Editorial',
+                'source' => 'editorial',
+            ],
+            [
+                'url' => 'https://images.unsplash.com/photo-1544441893-675973e31985?w=1200&auto=format&fit=crop&q=80',
+                'filename' => 'modern-tailoring-hanger-rack.jpg',
+                'size' => '650 KB',
+                'updated_at' => 'Curated Editorial',
+                'source' => 'editorial',
+            ],
+            [
+                'url' => 'https://images.unsplash.com/photo-1503342217505-b0a15ec3261c?w=1200&auto=format&fit=crop&q=80',
+                'filename' => 'capsule-wardrobe-minimalist.jpg',
+                'size' => '820 KB',
+                'updated_at' => 'Curated Editorial',
+                'source' => 'editorial',
+            ],
+            [
+                'url' => 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=1200&auto=format&fit=crop&q=80',
+                'filename' => 'runway-fashion-yellow-coat.jpg',
+                'size' => '950 KB',
+                'updated_at' => 'Curated Editorial',
+                'source' => 'editorial',
+            ],
+            [
+                'url' => 'https://images.unsplash.com/photo-1489987707025-afc232f7ea0f?w=1200&auto=format&fit=crop&q=80',
+                'filename' => 'organic-cotton-tshirt-rack.jpg',
+                'size' => '780 KB',
+                'updated_at' => 'Curated Editorial',
+                'source' => 'editorial',
+            ],
+            [
+                'url' => 'https://images.unsplash.com/photo-1445205170230-053b83016050?w=1200&auto=format&fit=crop&q=80',
+                'filename' => 'autumn-winter-coats-collection.jpg',
+                'size' => '980 KB',
+                'updated_at' => 'Curated Editorial',
+                'source' => 'editorial',
+            ],
+            [
+                'url' => 'https://images.unsplash.com/photo-1469334031218-e382a71b716b?w=1200&auto=format&fit=crop&q=80',
+                'filename' => 'spring-editorial-model-outdoors.jpg',
+                'size' => '890 KB',
+                'updated_at' => 'Curated Editorial',
+                'source' => 'editorial',
+            ],
+        ];
+
+        if ($search) {
+            $curated = array_values(array_filter($curated, fn($c) => str_contains(strtolower($c['filename']), $search)));
+        }
+
+        return response()->json([
+            'success' => true,
+            'uploads' => $items,
+            'curated' => $curated,
+            'all' => array_merge($items, $curated),
+        ]);
+    }
+
+    public function deleteMedia(Request $request)
+    {
+        $path = $request->input('path');
+        if ($path && (str_starts_with($path, 'blog/') || str_starts_with($path, 'media/'))) {
+            if (!str_contains($path, '..') && Storage::disk('public')->exists($path)) {
+                Storage::disk('public')->delete($path);
+                return response()->json(['success' => true, 'message' => 'Media removed successfully.']);
+            }
+        }
+        return response()->json(['success' => false, 'message' => 'File not found or cannot be deleted.'], 404);
+    }
+
+    private function formatBytes($bytes, $precision = 1)
+    {
+        $units = ['B', 'KB', 'MB', 'GB'];
+        $bytes = max($bytes, 0);
+        $pow = floor(($bytes ? log($bytes) : 0) / log(1024));
+        $pow = min($pow, count($units) - 1);
+        $bytes /= (1 << (10 * $pow));
+        return round($bytes, $precision) . ' ' . $units[$pow];
+    }
+
+    // =========================================================================
+    // CATEGORY MANAGEMENT
+    // =========================================================================
+
+    public function categories(Request $request)
+    {
+        $query = BlogCategory::with(['parent'])->withCount('posts');
+
+        if ($request->filled('search')) {
+            $term = trim($request->search);
+            $query->where('name', 'like', "%{$term}%")->orWhere('description', 'like', "%{$term}%");
+        }
+
+        $categories = $query->orderBy('name')->paginate(12)->withQueryString();
+        $parentCategories = BlogCategory::whereNull('parent_id')->orderBy('name')->get();
+
+        $editCategory = null;
+        if ($request->filled('edit')) {
+            $editCategory = BlogCategory::find($request->edit);
+        }
+
+        return view('admin.cms.blog.categories', compact('categories', 'parentCategories', 'editCategory'));
+    }
+
+    public function storeCategory(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:100',
+            'slug' => 'nullable|string|max:100|unique:blog_categories,slug',
+            'description' => 'nullable|string|max:500',
+            'image' => 'nullable|url|max:500',
+            'parent_id' => 'nullable|exists:blog_categories,id',
+            'is_active' => 'nullable|boolean',
+        ]);
+
+        $slug = !empty($validated['slug']) ? Str::slug($validated['slug']) : Str::slug($validated['name']);
+        $originalSlug = $slug;
+        $count = 1;
+        while (BlogCategory::where('slug', $slug)->exists()) {
+            $slug = "{$originalSlug}-" . (++$count);
+        }
+
+        $cat = BlogCategory::create([
+            'name' => $validated['name'],
+            'slug' => $slug,
+            'description' => $validated['description'] ?? null,
+            'image' => $validated['image'] ?? null,
+            'parent_id' => $validated['parent_id'] ?? null,
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
+        ]);
+
+        return redirect()->route('admin.cms.blog.categories')->with('success', "Category '{$cat->name}' created.");
+    }
+
+    public function updateCategory(Request $request, BlogCategory $category)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:100',
+            'slug' => 'nullable|string|max:100|unique:blog_categories,slug,' . $category->id,
+            'description' => 'nullable|string|max:500',
+            'image' => 'nullable|url|max:500',
+            'parent_id' => 'nullable|exists:blog_categories,id|not_in:' . $category->id,
+            'is_active' => 'nullable|boolean',
+        ]);
+
+        $slug = !empty($validated['slug']) ? Str::slug($validated['slug']) : Str::slug($validated['name']);
+
+        $category->update([
+            'name' => $validated['name'],
+            'slug' => $slug,
+            'description' => $validated['description'] ?? null,
+            'image' => $validated['image'] ?? null,
+            'parent_id' => $validated['parent_id'] ?? null,
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
+        ]);
+
+        return redirect()->route('admin.cms.blog.categories')->with('success', "Category '{$category->name}' updated.");
+    }
+
+    public function destroyCategory(BlogCategory $category)
+    {
+        $postCount = $category->posts()->count();
+        if ($postCount > 0) {
+            return back()->with('error', "Cannot delete category '{$category->name}' because it has {$postCount} assigned story(s). Please reassign or delete the stories first.");
+        }
+
+        // Unlink children
+        $category->children()->update(['parent_id' => null]);
+        $name = $category->name;
+        $category->delete();
+
+        return redirect()->route('admin.cms.blog.categories')->with('success', "Category '{$name}' deleted.");
+    }
+
+    // =========================================================================
+    // TAG MANAGEMENT
+    // =========================================================================
+
+    public function tags(Request $request)
+    {
+        $query = BlogTag::withCount('posts');
+
+        if ($request->filled('search')) {
+            $term = trim($request->search);
+            $query->where('name', 'like', "%{$term}%")->orWhere('description', 'like', "%{$term}%");
+        }
+
+        $tags = $query->orderBy('name')->paginate(15)->withQueryString();
+
+        $editTag = null;
+        if ($request->filled('edit')) {
+            $editTag = BlogTag::find($request->edit);
+        }
+
+        return view('admin.cms.blog.tags', compact('tags', 'editTag'));
+    }
+
+    public function storeTag(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:100',
+            'slug' => 'nullable|string|max:100|unique:blog_tags,slug',
+            'description' => 'nullable|string|max:500',
+        ]);
+
+        $slug = !empty($validated['slug']) ? Str::slug($validated['slug']) : Str::slug($validated['name']);
+        $originalSlug = $slug;
+        $count = 1;
+        while (BlogTag::where('slug', $slug)->exists()) {
+            $slug = "{$originalSlug}-" . (++$count);
+        }
+
+        $tag = BlogTag::create([
+            'name' => $validated['name'],
+            'slug' => $slug,
+            'description' => $validated['description'] ?? null,
+        ]);
+
+        return redirect()->route('admin.cms.blog.tags')->with('success', "Tag '{$tag->name}' created.");
+    }
+
+    public function updateTag(Request $request, BlogTag $tag)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:100',
+            'slug' => 'nullable|string|max:100|unique:blog_tags,slug,' . $tag->id,
+            'description' => 'nullable|string|max:500',
+        ]);
+
+        $slug = !empty($validated['slug']) ? Str::slug($validated['slug']) : Str::slug($validated['name']);
+
+        $tag->update([
+            'name' => $validated['name'],
+            'slug' => $slug,
+            'description' => $validated['description'] ?? null,
+        ]);
+
+        return redirect()->route('admin.cms.blog.tags')->with('success', "Tag '{$tag->name}' updated.");
+    }
+
+    public function destroyTag(BlogTag $tag)
+    {
+        $name = $tag->name;
+        $tag->posts()->detach();
+        $tag->delete();
+
+        return redirect()->route('admin.cms.blog.tags')->with('success', "Tag '{$name}' deleted.");
+    }
+
+    // =========================================================================
+    // HTML SANITIZATION HELPER
+    // =========================================================================
+
+    private function sanitizeHtml(?string $html): string
+    {
+        if (empty($html)) {
+            return '';
+        }
+
+        // Remove script tags and their content
+        $html = preg_replace('#<script(.*?)>(.*?)</script>#is', '', $html);
+
+        // Remove style tags and their content
+        $html = preg_replace('#<style(.*?)>(.*?)</style>#is', '', $html);
+
+        // Remove inline event handlers (onload, onerror, onclick, onmouseover, etc.)
+        $html = preg_replace('/\s*on[a-zA-Z]+\s*=\s*(["\']).*?\1/i', '', $html);
+
+        // Remove javascript: pseudo-protocols
+        $html = preg_replace('/href\s*=\s*(["\'])javascript:.*?\1/i', 'href="#"', $html);
+        $html = preg_replace('/src\s*=\s*(["\'])javascript:.*?\1/i', '', $html);
+
+        return $html;
     }
 }
-

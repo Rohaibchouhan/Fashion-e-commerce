@@ -9,8 +9,10 @@ use App\Models\Product;
 use App\Models\ProductReview;
 use App\Services\ReviewService;
 use Exception;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class ReviewController extends Controller
 {
@@ -36,6 +38,7 @@ class ReviewController extends Controller
         if ($user = $request->user('sanctum')) {
             $existing = ProductReview::where('product_id', $product->id)
                 ->where('user_id', $user->id)
+                ->latest()
                 ->first();
 
             if ($existing) {
@@ -51,14 +54,9 @@ class ReviewController extends Controller
                 ];
             }
 
+            // Only DELIVERED orders qualify for verified purchase
             $hasPurchased = Order::where('customer_id', $user->id)
-                ->whereIn('status', [
-                    OrderStatus::DELIVERED,
-                    OrderStatus::CONFIRMED,
-                    OrderStatus::PROCESSING,
-                    OrderStatus::DISPATCHED,
-                    OrderStatus::IN_TRANSIT,
-                ])
+                ->where('status', OrderStatus::DELIVERED)
                 ->whereHas('items', fn ($q) => $q->where('product_id', $product->id))
                 ->exists();
         }
@@ -67,7 +65,7 @@ class ReviewController extends Controller
             'success' => true,
             'data' => $reviews->map(fn ($r) => [
                 'id' => (string) $r->id,
-                'author' => $r->user?->name ?? 'Verified Buyer',
+                'author' => $r->user?->name ?? 'Customer',
                 'rating' => (int) $r->rating,
                 'date' => $r->created_at->toISOString(),
                 'title' => $r->title,
@@ -99,9 +97,11 @@ class ReviewController extends Controller
 
         $validated = $request->validate([
             'rating' => 'required|integer|min:1|max:5',
-            'title' => 'required|string|max:200',
-            'comment' => 'required|string|max:2000',
-            'images' => 'nullable|array',
+            'title' => 'required|string|min:2|max:200',
+            'comment' => 'required|string|min:10|max:2000',
+            'images' => 'nullable|array|max:5',
+            'images.*' => 'required|string|url|max:255',
+            'order_id' => 'nullable|integer',
         ]);
 
         try {
@@ -115,16 +115,52 @@ class ReviewController extends Controller
                     'rating' => $review->rating,
                     'title' => $review->title,
                     'comment' => $review->comment,
-                    'is_verified_purchase' => $review->is_verified_purchase,
-                    'is_approved' => $review->is_approved,
+                    'is_verified_purchase' => (bool) $review->is_verified_purchase,
+                    'is_approved' => (bool) $review->is_approved,
+                    'order_id' => $review->order_id ? (string) $review->order_id : null,
                 ],
             ], 201);
-        } catch (Exception $e) {
+        } catch (AuthorizationException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage() ?: 'Unauthorized to review this order.',
+            ], 403);
+        } catch (ValidationException $e) {
             return response()->json([
                 'success' => false,
                 'message' => $e->getMessage(),
+                'errors' => $e->errors(),
             ], 422);
+        } catch (Exception $e) {
+            $code = ($e->getCode() >= 400 && $e->getCode() < 600) ? $e->getCode() : 422;
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], $code);
         }
     }
-}
 
+    public function destroy(Request $request, string $productIdOrSlug, int $reviewId): JsonResponse
+    {
+        $product = Product::where('id', $productIdOrSlug)
+            ->orWhere('slug', $productIdOrSlug)
+            ->firstOrFail();
+
+        $review = ProductReview::where('product_id', $product->id)
+            ->findOrFail($reviewId);
+
+        if ((int) $review->user_id !== (int) $request->user()->id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'You are not authorized to delete this review.',
+            ], 403);
+        }
+
+        $this->reviewService->deleteReview($review);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Review deleted successfully.',
+        ]);
+    }
+}

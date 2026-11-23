@@ -13,13 +13,41 @@ export interface Category {
 }
 
 export class CategoriesService {
-  public static async getAll(params?: { gender?: string }): Promise<Category[]> {
+  public static async getAll(params?: {
+    gender?: string;
+    featured?: boolean;
+    flat?: boolean;
+    strip?: boolean;
+  }): Promise<Category[]> {
     try {
       const res = await ApiClient.get<Category[]>("/categories", params);
       return res.data || [];
     } catch (error) {
       console.error("[CategoriesService.getAll] Error fetching categories:", error);
       throw error;
+    }
+  }
+
+  public static async getFeaturedStrip(): Promise<Category[]> {
+    try {
+      const res = await ApiClient.get<Category[]>("/categories", {
+        featured: true,
+        strip: true,
+      });
+      return res.data || [];
+    } catch (error) {
+      console.warn("[CategoriesService.getFeaturedStrip] Fallback to empty:", error);
+      return [];
+    }
+  }
+
+  public static async getHomepageSlider(): Promise<Category[]> {
+    try {
+      const res = await ApiClient.get<Category[]>("/categories/homepage-slider");
+      return res.data || [];
+    } catch (error) {
+      console.warn("[CategoriesService.getHomepageSlider] Fallback:", error);
+      return [];
     }
   }
 

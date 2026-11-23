@@ -38,7 +38,7 @@ export default async function BlogPostPage({
           <span>{post.category || "Style Guides"}</span>
           <span>•</span>
           <span className="flex items-center gap-1">
-            <Clock className="w-3.5 h-3.5" /> 4 min read
+            <Clock className="w-3.5 h-3.5" /> {post.readingTime ?? 4} min read
           </span>
           {post.publishedAt && (
             <>
@@ -57,15 +57,27 @@ export default async function BlogPostPage({
           </p>
         )}
 
-        {/* Author */}
-        <div className="flex items-center gap-3 pt-3 border-t border-neutral-100">
-          <div className="w-10 h-10 rounded-full bg-neutral-900 text-white font-bold flex items-center justify-center text-xs">
-            {post.author ? post.author.slice(0, 2).toUpperCase() : "WD"}
+        {/* Author & Tags */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-neutral-100">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-full bg-neutral-900 text-white font-bold flex items-center justify-center text-xs">
+              {post.author ? post.author.slice(0, 2).toUpperCase() : "WD"}
+            </div>
+            <div>
+              <h4 className="text-xs font-bold text-neutral-900">{post.author || "WearDay Editorial"}</h4>
+              <p className="text-[10px] text-neutral-400">Atelier Editorial Team</p>
+            </div>
           </div>
-          <div>
-            <h4 className="text-xs font-bold text-neutral-900">{post.author || "WearDay Editorial"}</h4>
-            <p className="text-[10px] text-neutral-400">Atelier Editorial Team</p>
-          </div>
+
+          {post.tags && post.tags.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {post.tags.map((tag) => (
+                <span key={tag.id} className="px-3 py-1 rounded-full text-xs font-medium bg-neutral-100 text-neutral-700">
+                  #{tag.name}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 

@@ -47,7 +47,7 @@ export default async function BlogPage() {
               <span>{featured.category || "Styling Guides"}</span>
               <span>•</span>
               <span className="flex items-center gap-1">
-                <Clock className="w-3 h-3" /> 4 min read
+                <Clock className="w-3 h-3" /> {featured.readingTime ?? 4} min read
               </span>
             </span>
             <h2 className="text-2xl sm:text-3xl font-black text-neutral-900 tracking-tight group-hover:text-neutral-700 transition-colors">
@@ -89,7 +89,7 @@ export default async function BlogPage() {
               </div>
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-400">
-                  {post.category || "Style"} • 4 min read
+                  {post.category || "Style"} • {post.readingTime ?? 4} min read
                 </span>
                 <h3 className="text-base font-bold text-neutral-900 group-hover:text-neutral-700 transition-colors mt-1">
                   {post.title}

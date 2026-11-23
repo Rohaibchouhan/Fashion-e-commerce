@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Api\V1\Content;
 
 use App\Http\Controllers\Controller;
 use App\Models\Banner;
+use App\Models\BlogCategory;
 use App\Models\BlogPost;
+use App\Models\BlogTag;
 use App\Models\Faq;
 use App\Models\HomepageSection;
 use App\Models\Page;
@@ -93,44 +95,121 @@ class CmsController extends Controller
         ]);
     }
 
-    public function blogPosts(): JsonResponse
+    public function blogPosts(Request $request): JsonResponse
     {
-        $posts = BlogPost::published()
+        $limit = $request->integer('limit', 9);
+        $query = BlogPost::published()
             ->with(['category', 'author', 'tags'])
-            ->latest('published_at')
-            ->paginate(9);
+            ->latest('published_at');
+
+        if ($request->has('featured') && $request->boolean('featured')) {
+            $query->featured();
+        }
+
+        if ($request->has('category') && $request->category !== 'all') {
+            $catSlug = $request->category;
+            $query->whereHas('category', fn ($q) => $q->where('slug', $catSlug)->orWhere('name', $catSlug));
+        }
+
+        if ($request->has('tag') && $request->tag !== 'all') {
+            $tagSlug = $request->tag;
+            $query->whereHas('tags', fn ($q) => $q->where('slug', $tagSlug)->orWhere('name', $tagSlug));
+        }
+
+        $posts = $query->paginate($limit);
 
         return response()->json([
             'success' => true,
-            'data' => $posts->map(fn ($p) => [
-                'id' => (string) $p->id,
-                'title' => $p->title,
-                'slug' => $p->slug,
-                'excerpt' => $p->excerpt,
-                'featuredImage' => $p->featured_image,
-                'category' => $p->category?->name,
-                'author' => $p->author->name,
-                'publishedAt' => $p->published_at?->toISOString(),
-            ]),
+            'data' => $posts->map(function ($p) {
+                $wordCount = str_word_count(strip_tags($p->content ?? $p->excerpt ?? ''));
+                $readingTime = max(1, (int) ceil($wordCount / 200));
+
+                return [
+                    'id' => (string) $p->id,
+                    'title' => $p->title,
+                    'slug' => $p->slug,
+                    'excerpt' => $p->excerpt,
+                    'featuredImage' => $p->featured_image,
+                    'category' => $p->category?->name,
+                    'author' => $p->author?->name ?? 'WearDay Studio',
+                    'publishedAt' => $p->published_at?->toISOString(),
+                    'readingTime' => $readingTime,
+                    'isFeatured' => (bool) $p->is_featured,
+                    'tags' => $p->tags->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'slug' => $t->slug]),
+                ];
+            }),
             'meta' => [
                 'current_page' => $posts->currentPage(),
                 'last_page' => $posts->lastPage(),
+                'total' => $posts->total(),
             ],
         ]);
     }
 
-    public function blogPost(string $slug): JsonResponse
+    public function blogCategories(): JsonResponse
     {
-        $post = BlogPost::published()
-            ->with(['category', 'author', 'tags'])
-            ->where('slug', $slug)
-            ->first();
+        $categories = BlogCategory::where('is_active', true)
+            ->withCount(['posts' => fn ($q) => $q->published()])
+            ->orderBy('name')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => $categories->map(fn ($c) => [
+                'id' => (string) $c->id,
+                'name' => $c->name,
+                'slug' => $c->slug,
+                'description' => $c->description,
+                'image' => $c->image,
+                'postCount' => $c->posts_count,
+            ]),
+        ]);
+    }
+
+    public function blogTags(): JsonResponse
+    {
+        $tags = BlogTag::withCount(['posts' => fn ($q) => $q->published()])
+            ->orderBy('name')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => $tags->map(fn ($t) => [
+                'id' => (string) $t->id,
+                'name' => $t->name,
+                'slug' => $t->slug,
+                'description' => $t->description,
+                'postCount' => $t->posts_count,
+            ]),
+        ]);
+    }
+
+    public function blogPost(Request $request, string $slug): JsonResponse
+    {
+        $query = BlogPost::with(['category', 'author', 'tags'])
+            ->where('slug', $slug);
+
+        if ($request->boolean('preview')) {
+            // Draft preview must be protected and accessible only to authorized users
+            if (!auth('sanctum')->check() && !auth()->check()) {
+                return response()->json(['success' => false, 'message' => 'Unauthorized preview access.'], 403);
+            }
+        } else {
+            $query->published();
+        }
+
+        $post = $query->first();
 
         if (!$post) {
             return response()->json(['success' => false, 'message' => 'Blog article not found.'], 404);
         }
 
-        $post->increment('view_count');
+        if (!$request->boolean('preview')) {
+            $post->increment('view_count');
+        }
+
+        $wordCount = str_word_count(strip_tags($post->content ?? $post->excerpt ?? ''));
+        $readingTime = max(1, (int) ceil($wordCount / 200));
 
         return response()->json([
             'success' => true,
@@ -138,14 +217,15 @@ class CmsController extends Controller
                 'id' => (string) $post->id,
                 'title' => $post->title,
                 'slug' => $post->slug,
-                'excerpt' => $post->excerpt,
                 'content' => $post->content,
+                'excerpt' => $post->excerpt,
                 'featuredImage' => $post->featured_image,
                 'category' => $post->category?->name,
-                'author' => $post->author->name,
-                'tags' => $post->tags->pluck('name')->toArray(),
+                'author' => $post->author?->name ?? 'WearDay Studio',
                 'publishedAt' => $post->published_at?->toISOString(),
+                'readingTime' => $readingTime,
                 'viewCount' => $post->view_count,
+                'tags' => $post->tags->map(fn ($t) => ['id' => $t->id, 'name' => $t->name, 'slug' => $t->slug]),
             ],
         ]);
     }

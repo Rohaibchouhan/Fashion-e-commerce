@@ -1582,6 +1582,7 @@ class ContentPopulatorSeeder extends Seeder
                     'comment' => $rev['comment'],
                     'is_verified_purchase' => true,
                     'is_approved' => true,
+                    'status' => 'approved',
                     'admin_reply' => $rev['admin_reply'],
                 ]
             );

@@ -8,11 +8,21 @@ import { ReviewsService, SubmitReviewPayload } from "@/services/reviews.service"
 import { Star, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-interface ReviewModalProps {
+export interface ReviewModalProduct {
+  id: string | number;
+  slug?: string;
+  name: string;
+  images?: string[];
+  image?: string;
+  [key: string]: any;
+}
+
+export interface ReviewModalProps {
   isOpen: boolean;
   onClose: () => void;
-  product: Product;
+  product: ReviewModalProduct;
   hasPurchased?: boolean;
+  orderId?: string | number;
   onSuccess?: () => void;
 }
 
@@ -29,6 +39,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
   onClose,
   product,
   hasPurchased = false,
+  orderId,
   onSuccess,
 }) => {
   const [rating, setRating] = useState<number>(5);
@@ -87,9 +98,10 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
         rating,
         title: title.trim(),
         comment: comment.trim(),
+        order_id: orderId,
       };
 
-      const res = await ReviewsService.submitReview(product.slug || product.id, payload);
+      const res = await ReviewsService.submitReview(String(product.slug || product.id), payload);
 
       if (res.success) {
         setSuccessMessage(
@@ -131,9 +143,9 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
         {/* Header Strip with Product Context */}
         <div className="flex items-center gap-4 pb-4 border-b border-neutral-100 pr-6">
           <div className="relative w-14 h-18 rounded-xl overflow-hidden bg-neutral-100 shrink-0 border border-neutral-200">
-            {product.images && product.images[0] ? (
+            {product.image || (product.images && product.images[0]) ? (
               <Image
-                src={product.images[0]}
+                src={product.image || product.images![0]}
                 alt={product.name}
                 fill
                 className="object-cover"
@@ -165,7 +177,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
 
         {/* Success Banner */}
         {successMessage && (
-          <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-2.5 animate-in fade-in">
+          <div role="status" aria-live="polite" className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-start gap-2.5 animate-in fade-in">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
             <div className="font-medium leading-relaxed">{successMessage}</div>
           </div>
@@ -173,7 +185,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
 
         {/* Error Banner */}
         {errorMessage && (
-          <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5 animate-in fade-in">
+          <div role="alert" aria-live="assertive" className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5 animate-in fade-in">
             <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
             <div className="font-medium leading-relaxed">{errorMessage}</div>
           </div>
@@ -185,8 +197,10 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
             <label className="block text-xs font-bold text-neutral-900">
               Overall Rating <span className="text-rose-500">*</span>
             </label>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <div
+                role="radiogroup"
+                aria-label="Rating from 1 to 5 stars"
                 className="flex items-center gap-1 cursor-pointer"
                 onMouseLeave={() => setHoverRating(null)}
               >
@@ -194,6 +208,8 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                   <button
                     key={star}
                     type="button"
+                    role="radio"
+                    aria-checked={rating === star}
                     onClick={() => {
                       setRating(star);
                       if (fieldErrors.rating) {
@@ -201,7 +217,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                       }
                     }}
                     onMouseEnter={() => setHoverRating(star)}
-                    className="p-1 hover:scale-115 transition-transform cursor-pointer focus:outline-none"
+                    className="p-1 hover:scale-115 transition-transform cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 focus-visible:ring-offset-1 focus-visible:rounded-lg"
                     aria-label={`Rate ${star} out of 5 stars`}
                   >
                     <Star
@@ -215,7 +231,7 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
                   </button>
                 ))}
               </div>
-              <span className="text-xs font-bold text-neutral-700 ml-2">
+              <span aria-live="polite" className="text-xs font-bold text-neutral-700 ml-1">
                 {RATING_LABELS[activeStarRating] || ""}
               </span>
             </div>
@@ -300,14 +316,14 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="px-5 py-2.5 rounded-full border border-neutral-200 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 transition-colors cursor-pointer disabled:opacity-50"
+              className="px-5 py-2.5 rounded-full border border-neutral-200 text-xs font-semibold text-neutral-700 hover:bg-neutral-50 transition-colors cursor-pointer disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="px-6 py-2.5 rounded-full bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-2 disabled:opacity-50 active:scale-98"
+              className="px-6 py-2.5 rounded-full bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-2 disabled:opacity-50 active:scale-98 focus:outline-none focus-visible:ring-2 focus-visible:ring-neutral-900"
             >
               {isSubmitting ? (
                 <>

@@ -107,7 +107,7 @@ export const CATEGORIES = [
     id: "denim",
     name: "Denim",
     slug: "denim",
-    image: "https://images.unsplash.com/photo-1542272604-780c96856592?w=300&auto=format&fit=crop&q=80",
+    image: "https://images.unsplash.com/photo-1541099649105-f69ad21f3246?w=300&auto=format&fit=crop&q=80",
     itemCount: 14,
   },
   {

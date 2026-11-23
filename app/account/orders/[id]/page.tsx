@@ -1,6 +1,6 @@
 "use client";
 
-import React, { use, useEffect, useState } from "react";
+import React, { use, useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { OrdersService } from "@/services/orders.service";
@@ -14,7 +14,11 @@ import {
   RotateCcw,
   ShieldCheck,
   CheckCircle2,
+  PenLine,
+  Clock,
+  AlertCircle,
 } from "lucide-react";
+import { ReviewModal, ReviewModalProduct } from "@/components/product/review-modal";
 
 export default function OrderDetailsPage({
   params,
@@ -26,24 +30,25 @@ export default function OrderDetailsPage({
 
   const [order, setOrder] = useState<Order | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [reviewTarget, setReviewTarget] = useState<{
+    product: ReviewModalProduct;
+    orderId: string;
+  } | null>(null);
+
+  const loadOrder = useCallback(async () => {
+    try {
+      const data = await OrdersService.getById(orderId);
+      setOrder(data);
+    } catch (err) {
+      console.error("Failed to load order:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [orderId]);
 
   useEffect(() => {
-    let isMounted = true;
-    async function loadOrder() {
-      try {
-        const data = await OrdersService.getById(orderId);
-        if (isMounted) setOrder(data);
-      } catch (err) {
-        console.error("Failed to load order:", err);
-      } finally {
-        if (isMounted) setIsLoading(false);
-      }
-    }
     loadOrder();
-    return () => {
-      isMounted = false;
-    };
-  }, [orderId]);
+  }, [loadOrder]);
 
   if (isLoading) {
     return (
@@ -132,7 +137,7 @@ export default function OrderDetailsPage({
           </h3>
           <div className="divide-y divide-neutral-100">
             {order.items?.map((item) => (
-              <div key={item.id} className="py-4 flex items-center justify-between gap-4">
+              <div key={item.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                   <div className="relative w-16 h-20 rounded-xl overflow-hidden bg-neutral-100 shrink-0">
                     {item.image ? (
@@ -152,11 +157,61 @@ export default function OrderDetailsPage({
                   </div>
                 </div>
 
-                <div className="text-right">
-                  <p className="text-sm font-bold text-neutral-900">{formatPrice(item.price)}</p>
-                  <p className="text-xs text-neutral-400 mt-0.5">
-                    Subtotal: {formatPrice(item.price * item.quantity)}
-                  </p>
+                <div className="flex sm:flex-col items-center sm:items-end justify-between gap-2">
+                  <div className="text-right">
+                    <p className="text-sm font-bold text-neutral-900">{formatPrice(item.price)}</p>
+                    <p className="text-xs text-neutral-400 mt-0.5">
+                      Subtotal: {formatPrice(item.price * item.quantity)}
+                    </p>
+                  </div>
+
+                  {order.status === "delivered" && (
+                    <div className="pt-1">
+                      {item.review ? (
+                        item.review.status === "approved" || item.review.isApproved ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-full">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                            <span>Published</span>
+                            <span className="text-emerald-600 font-mono">({item.review.rating}★)</span>
+                          </span>
+                        ) : item.review.status === "pending" ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-full">
+                            <Clock className="w-3.5 h-3.5 text-amber-600" />
+                            <span>Pending Approval</span>
+                            <span className="text-amber-600 font-mono">({item.review.rating}★)</span>
+                          </span>
+                        ) : item.review.status === "rejected" ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-rose-800 bg-rose-50 border border-rose-200 rounded-full">
+                            <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
+                            <span>Rejected</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-neutral-600 bg-neutral-100 border border-neutral-200 rounded-full">
+                            <span>Archived</span>
+                          </span>
+                        )
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setReviewTarget({
+                              product: {
+                                id: item.productId,
+                                slug: item.slug,
+                                name: item.name,
+                                image: item.image,
+                              },
+                              orderId: order.id,
+                            })
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-neutral-900 bg-neutral-100 hover:bg-neutral-200 active:scale-98 rounded-full transition-all cursor-pointer shadow-2xs"
+                        >
+                          <PenLine className="w-3.5 h-3.5" />
+                          <span>Write a Review</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
@@ -224,6 +279,20 @@ export default function OrderDetailsPage({
           </div>
         </div>
       </div>
+
+      {/* Review Submission Modal for Delivered Order Item */}
+      {reviewTarget && (
+        <ReviewModal
+          isOpen={!!reviewTarget}
+          onClose={() => setReviewTarget(null)}
+          product={reviewTarget.product}
+          hasPurchased={true}
+          orderId={reviewTarget.orderId}
+          onSuccess={() => {
+            loadOrder();
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -44,10 +44,10 @@ export const CustomerTestimonials: React.FC = () => {
             Real Reviews From Real Wearers
           </span>
           <h2 className="text-2xl sm:text-3xl font-black text-neutral-900 tracking-tight mt-1">
-            Loved By Thousands Every Day
+            Loved By WearDay Shoppers
           </h2>
           <p className="text-xs sm:text-sm text-neutral-600 mt-2">
-            Average customer rating of <strong>4.9 / 5.0</strong> based on 1,400+ verified customer reviews.
+            Curated community feedback and verified purchase impressions across our core collections.
           </p>
         </div>
 

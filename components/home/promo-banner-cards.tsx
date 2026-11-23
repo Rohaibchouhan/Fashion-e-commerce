@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useRef } from "react";
+import React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 
 interface PromoCardData {
   id: string;
@@ -50,23 +50,12 @@ const PROMO_CARDS: PromoCardData[] = [
 ];
 
 export const PromoBannerCards: React.FC = () => {
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-
-  const scrollNext = () => {
-    if (scrollContainerRef.current) {
-      const container = scrollContainerRef.current;
-      const scrollAmount = container.clientWidth * 0.75;
-      container.scrollBy({ left: scrollAmount, behavior: "smooth" });
-    }
-  };
-
   return (
     <section className="py-4 sm:py-6 relative">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="relative group/section">
           {/* Cards Grid: 3 columns on desktop, horizontal scroll on mobile */}
           <div
-            ref={scrollContainerRef}
             className="flex lg:grid lg:grid-cols-3 gap-4 sm:gap-6 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory py-1"
           >
             {PROMO_CARDS.map((card) => (
@@ -118,15 +107,6 @@ export const PromoBannerCards: React.FC = () => {
               </div>
             ))}
           </div>
-
-          {/* Floating Right Scroll Arrow Button (matching reference screenshot) */}
-          <button
-            onClick={scrollNext}
-            aria-label="Scroll next"
-            className="absolute -right-2 sm:-right-3 top-1/2 -translate-y-1/2 z-40 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white text-neutral-900 shadow-md border border-neutral-100 flex items-center justify-center hover:bg-neutral-50 hover:scale-105 active:scale-95 transition-all cursor-pointer hidden sm:flex"
-          >
-            <ChevronRight className="w-5 h-5 stroke-[2.2]" />
-          </button>
         </div>
       </div>
     </section>

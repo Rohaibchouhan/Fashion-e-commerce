@@ -31,7 +31,7 @@ class OrderService
     public function getCustomerOrders(User $user, ?string $statusFilter = null): LengthAwarePaginator
     {
         $query = Order::where('customer_id', $user->id)
-            ->with(['items.product', 'items.variant', 'statusHistories', 'payments'])
+            ->with(['items.product', 'items.variant', 'statusHistories', 'payments', 'reviews'])
             ->latest();
 
         if ($statusFilter && $statusFilter !== 'all') {
@@ -43,7 +43,7 @@ class OrderService
 
     public function getOrderForCustomer(User $user, string $orderIdentifier): Order
     {
-        $order = Order::with(['items.product.images', 'items.variant', 'statusHistories.updatedBy', 'payments', 'returns'])
+        $order = Order::with(['items.product.images', 'items.variant', 'statusHistories.updatedBy', 'payments', 'returns', 'reviews'])
             ->where('customer_id', $user->id)
             ->where(function (Builder $q) use ($orderIdentifier) {
                 $q->where('order_number', $orderIdentifier)

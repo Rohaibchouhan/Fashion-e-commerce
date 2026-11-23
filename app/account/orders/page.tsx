@@ -1,38 +1,52 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { OrdersService } from "@/services/orders.service";
 import { Order } from "@/types/order";
 import { formatPrice, formatDate } from "@/lib/utils";
 import { ORDER_STATUS_DETAILS } from "@/constants";
-import { Search, Package, Truck, ArrowRight, Eye, RefreshCw, RotateCcw } from "lucide-react";
+import {
+  Search,
+  Package,
+  Truck,
+  ArrowRight,
+  Eye,
+  RefreshCw,
+  RotateCcw,
+  PenLine,
+  Clock,
+  CheckCircle2,
+  AlertCircle,
+} from "lucide-react";
 import { Tabs } from "@/components/ui/tabs";
+import { ReviewModal, ReviewModalProduct } from "@/components/product/review-modal";
 
 export default function AccountOrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [reviewTarget, setReviewTarget] = useState<{
+    product: ReviewModalProduct;
+    orderId: string;
+  } | null>(null);
+
+  const fetchOrders = useCallback(async () => {
+    try {
+      const data = await OrdersService.getAll();
+      setOrders(data);
+    } catch (err) {
+      console.error("Failed to fetch customer orders:", err);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let isMounted = true;
-    async function fetchOrders() {
-      try {
-        const data = await OrdersService.getAll();
-        if (isMounted) setOrders(data);
-      } catch (err) {
-        console.error("Failed to fetch customer orders:", err);
-      } finally {
-        if (isMounted) setIsLoading(false);
-      }
-    }
     fetchOrders();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  }, [fetchOrders]);
 
   const filteredOrders = orders.filter((order) => {
     const matchesStatus = statusFilter === "all" || order.status === statusFilter;
@@ -173,9 +187,58 @@ export default function AccountOrdersPage() {
                         <p className="text-[11px] text-neutral-500">
                           {item.color} • {item.size} • Qty {item.quantity}
                         </p>
-                        <p className="text-xs font-semibold text-neutral-900 mt-0.5">
-                          {formatPrice(item.price)}
-                        </p>
+                        <div className="flex flex-wrap items-center justify-between gap-2 mt-1">
+                          <p className="text-xs font-semibold text-neutral-900">
+                            {formatPrice(item.price)}
+                          </p>
+                          {order.status === "delivered" && (
+                            <div>
+                              {item.review ? (
+                                item.review.status === "approved" || item.review.isApproved ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-full">
+                                    <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                    <span>Published</span>
+                                    <span className="text-emerald-600 font-mono">({item.review.rating}★)</span>
+                                  </span>
+                                ) : item.review.status === "pending" ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-full">
+                                    <Clock className="w-3 h-3 text-amber-600" />
+                                    <span>Pending Approval</span>
+                                    <span className="text-amber-600 font-mono">({item.review.rating}★)</span>
+                                  </span>
+                                ) : item.review.status === "rejected" ? (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold text-rose-800 bg-rose-50 border border-rose-200 rounded-full">
+                                    <AlertCircle className="w-3 h-3 text-rose-600" />
+                                    <span>Rejected</span>
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium text-neutral-600 bg-neutral-100 border border-neutral-200 rounded-full">
+                                    <span>Archived</span>
+                                  </span>
+                                )
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setReviewTarget({
+                                      product: {
+                                        id: item.productId,
+                                        slug: item.slug,
+                                        name: item.name,
+                                        image: item.image,
+                                      },
+                                      orderId: order.id,
+                                    })
+                                  }
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold text-neutral-900 bg-neutral-100 hover:bg-neutral-200 active:scale-98 rounded-full transition-all cursor-pointer shadow-2xs"
+                                >
+                                  <PenLine className="w-3 h-3" />
+                                  <span>Write a Review</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -218,6 +281,20 @@ export default function AccountOrdersPage() {
             </div>
           ))}
         </div>
+      )}
+
+      {/* Review Submission Modal for Delivered Order Items */}
+      {reviewTarget && (
+        <ReviewModal
+          isOpen={!!reviewTarget}
+          onClose={() => setReviewTarget(null)}
+          product={reviewTarget.product}
+          hasPurchased={true}
+          orderId={reviewTarget.orderId}
+          onSuccess={() => {
+            fetchOrders();
+          }}
+        />
       )}
     </div>
   );

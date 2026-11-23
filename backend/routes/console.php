@@ -43,7 +43,33 @@ Artisan::command('ecommerce:check-low-stock', function () {
     }
 })->purpose('Audit inventory levels against defined thresholds and trigger alert logs');
 
+Artisan::command('blog:publish-scheduled', function () {
+    $now = now();
+    $posts = \App\Models\BlogPost::where('status', 'scheduled')
+        ->where('scheduled_at', '<=', $now)
+        ->get();
+
+    if ($posts->isEmpty()) {
+        $this->info('No scheduled blog stories due for publication.');
+        return;
+    }
+
+    $count = 0;
+    foreach ($posts as $post) {
+        $post->update([
+            'status' => 'published',
+            'is_published' => true,
+            'published_at' => $post->scheduled_at ?? $now,
+        ]);
+        $count++;
+        $this->info("Published scheduled story: [{$post->id}] {$post->title}");
+    }
+    $this->info("Successfully published {$count} scheduled story(s).");
+})->purpose('Publish scheduled blog posts whose scheduled date/time has passed');
+
 // Scheduled Tasks
 Schedule::command('ecommerce:release-expired-reservations')->everyTenMinutes()->withoutOverlapping();
 Schedule::command('ecommerce:cancel-expired-orders')->everyTenMinutes()->withoutOverlapping();
 Schedule::command('ecommerce:check-low-stock')->hourly()->withoutOverlapping();
+Schedule::command('blog:publish-scheduled')->everyMinute()->withoutOverlapping();
+

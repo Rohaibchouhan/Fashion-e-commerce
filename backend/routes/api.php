@@ -56,11 +56,13 @@ Route::prefix('v1')->group(function () {
 
         // Product Reviews
         Route::get('{productId}/reviews', [ReviewController::class, 'index']);
-        Route::post('{productId}/reviews', [ReviewController::class, 'store'])->middleware(['auth:sanctum', 'active.user']);
+        Route::post('{productId}/reviews', [ReviewController::class, 'store'])->middleware(['auth:sanctum', 'active.user', 'throttle:reviews.submit']);
+        Route::delete('{productId}/reviews/{reviewId}', [ReviewController::class, 'destroy'])->middleware(['auth:sanctum', 'active.user']);
     });
 
     // 3. Categories
     Route::prefix('categories')->group(function () {
+        Route::get('homepage-slider', [CategoryController::class, 'homepageSlider']);
         Route::get('/', [CategoryController::class, 'index']);
         Route::get('{slug}', [CategoryController::class, 'show']);
     });
@@ -129,6 +131,8 @@ Route::prefix('v1')->group(function () {
         Route::get('pages/{slug}', [CmsController::class, 'page']);
         Route::get('blog/posts', [CmsController::class, 'blogPosts']);
         Route::get('blog/posts/{slug}', [CmsController::class, 'blogPost']);
+        Route::get('blog/categories', [CmsController::class, 'blogCategories']);
+        Route::get('blog/tags', [CmsController::class, 'blogTags']);
     });
 
     // 11. Public Store Settings

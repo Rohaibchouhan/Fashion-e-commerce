@@ -105,6 +105,11 @@ class Order extends Model
         return $this->hasMany(Refund::class);
     }
 
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(ProductReview::class, 'order_id');
+    }
+
     public function scopeReal($query)
     {
         return $query->whereDoesntHave('payments', fn ($q) => $q->where('is_test', true));

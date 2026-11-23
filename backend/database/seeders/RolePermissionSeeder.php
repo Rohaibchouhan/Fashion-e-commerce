@@ -131,64 +131,6 @@ class RolePermissionSeeder extends Seeder
         if ($superAdminRole) {
             $superAdmin->roles()->syncWithoutDetaching([$superAdminRole->id]);
         }
-
-        // Seed Default Customer matching Next.js mock user
-        $customer = User::firstOrCreate(
-            ['email' => 'alex.morgan@example.com'],
-            [
-                'name' => 'Alex Morgan',
-                'phone' => '+1 (555) 019-2834',
-                'password' => Hash::make('Password123!'),
-                'status' => 'active',
-                'email_verified_at' => now(),
-                'avatar' => 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80',
-            ]
-        );
-        $customerRole = Role::where('slug', UserRole::CUSTOMER->value)->first();
-        if ($customerRole) {
-            $customer->roles()->syncWithoutDetaching([$customerRole->id]);
-        }
-
-        // Customer Profile & Addresses
-        $customer->customerProfile()->firstOrCreate([
-            'gender' => 'unspecified',
-            'preferred_currency' => 'USD',
-            'marketing_opt_in' => true,
-        ]);
-
-        $customer->addresses()->firstOrCreate(
-            ['street' => '742 Evergreen Terrace'],
-            [
-                'first_name' => 'Alex',
-                'last_name' => 'Morgan',
-                'apartment' => 'Apt 4B',
-                'city' => 'Brooklyn',
-                'state' => 'NY',
-                'zip_code' => '11201',
-                'country' => 'United States',
-                'phone' => '+1 (555) 019-2834',
-                'type' => 'both',
-                'is_default_shipping' => true,
-                'is_default_billing' => true,
-            ]
-        );
-
-        $customer->addresses()->firstOrCreate(
-            ['street' => '120 Broadway'],
-            [
-                'first_name' => 'Alex',
-                'last_name' => 'Morgan',
-                'apartment' => 'Suite 1500',
-                'city' => 'New York',
-                'state' => 'NY',
-                'zip_code' => '10271',
-                'country' => 'United States',
-                'phone' => '+1 (555) 019-2834',
-                'type' => 'both',
-                'is_default_shipping' => false,
-                'is_default_billing' => false,
-            ]
-        );
     }
 }
 
