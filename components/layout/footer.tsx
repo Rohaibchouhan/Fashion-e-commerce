@@ -1,20 +1,19 @@
-"use client";
-
-import React, { useState } from "react";
+import React from "react";
 import Link from "next/link";
-import { ArrowRight, Check, ShieldCheck, Truck, RefreshCw, Lock } from "lucide-react";
+import { ShieldCheck, Truck, RefreshCw, Lock } from "lucide-react";
 import { APP_CONFIG } from "@/constants";
+import { CmsService, FooterPageItem } from "@/services/cms.service";
+import { FooterNewsletter } from "./footer-newsletter";
 
-export const Footer: React.FC = () => {
-  const [email, setEmail] = useState("");
-  const [subscribed, setSubscribed] = useState(false);
+export const Footer: React.FC = async () => {
+  let policyPages: FooterPageItem[] = [];
 
-  const handleSubscribe = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim()) return;
-    setSubscribed(true);
-    setEmail("");
-  };
+  try {
+    policyPages = await CmsService.getFooterPages();
+  } catch (error) {
+    console.warn("[Footer] Error retrieving dynamic policy pages:", error);
+    policyPages = [];
+  }
 
   return (
     <footer className="bg-white border-t border-neutral-200 mt-20 pb-16 sm:pb-0">
@@ -77,39 +76,7 @@ export const Footer: React.FC = () => {
               {APP_CONFIG.description} We curate timeless silhouettes and functional essentials engineered with premium textiles.
             </p>
 
-            <div className="pt-2">
-              <h5 className="text-xs font-bold uppercase tracking-wider text-neutral-900 mb-2">
-                Join the WearDay Community
-              </h5>
-              <p className="text-xs text-neutral-500 mb-3">
-                Receive 10% off your first purchase plus early access to seasonal capsules.
-              </p>
-
-              {subscribed ? (
-                <div className="p-3 rounded-2xl bg-emerald-50 text-emerald-800 border border-emerald-200 flex items-center gap-2 text-xs font-semibold">
-                  <Check className="w-4 h-4 text-emerald-600" />
-                  <span>Thank you for subscribing! Check your inbox for your welcome code.</span>
-                </div>
-              ) : (
-                <form onSubmit={handleSubscribe} className="flex gap-2 max-w-md">
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="Enter your email address"
-                    className="flex-1 px-4 py-2.5 text-xs bg-white border border-neutral-300 rounded-full focus:outline-none focus:ring-2 focus:ring-neutral-900"
-                  />
-                  <button
-                    type="submit"
-                    className="px-5 py-2.5 bg-neutral-900 text-white text-xs font-semibold rounded-full hover:bg-neutral-800 transition-colors flex items-center gap-1 shrink-0"
-                  >
-                    <span>Subscribe</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </form>
-              )}
-            </div>
+            <FooterNewsletter />
           </div>
 
           {/* Quick Links */}
@@ -151,7 +118,7 @@ export const Footer: React.FC = () => {
             </ul>
           </div>
 
-          {/* Customer Experience */}
+          {/* Customer Experience (Help & Support - Permanent Links Preserved Exactly) */}
           <div className="space-y-3">
             <h5 className="text-xs font-bold uppercase tracking-wider text-neutral-900">
               Help & Support
@@ -190,58 +157,29 @@ export const Footer: React.FC = () => {
             </ul>
           </div>
 
-          {/* Brand Policies */}
+          {/* Brand Policies (Dynamic CMS Powered - Following API Ranking & Controlled URLs) */}
           <div className="space-y-3">
             <h5 className="text-xs font-bold uppercase tracking-wider text-neutral-900">
               Policies
             </h5>
-            <ul className="space-y-2 text-xs text-neutral-600">
-              <li>
-                <Link href="/policies/privacy" className="hover:text-neutral-950 transition-colors">
-                  Privacy Policy
-                </Link>
-              </li>
-              <li>
-                <Link href="/policies/terms" className="hover:text-neutral-950 transition-colors">
-                  Terms & Conditions
-                </Link>
-              </li>
-              <li>
-                <Link href="/policies/returns" className="hover:text-neutral-950 transition-colors">
-                  Return Policy
-                </Link>
-              </li>
-              <li>
-                <Link href="/policies/refund" className="hover:text-neutral-950 transition-colors">
-                  Refund Policy
-                </Link>
-              </li>
-              <li>
-                <Link href="/policies/shipping" className="hover:text-neutral-950 transition-colors">
-                  Shipping Policy
-                </Link>
-              </li>
-              <li>
-                <Link href="/policies/cancellation" className="hover:text-neutral-950 transition-colors">
-                  Cancellation Policy
-                </Link>
-              </li>
-              <li>
-                <Link href="/policies/exchange" className="hover:text-neutral-950 transition-colors">
-                  Exchange Policy
-                </Link>
-              </li>
-              <li>
-                <Link href="/policies/payment" className="hover:text-neutral-950 transition-colors">
-                  Payment Policy
-                </Link>
-              </li>
-              <li>
-                <Link href="/policies/cookies" className="hover:text-neutral-950 transition-colors">
-                  Cookie Policy
-                </Link>
-              </li>
-            </ul>
+            {policyPages.length > 0 ? (
+              <ul className="space-y-2 text-xs text-neutral-600">
+                {policyPages.map((page) => (
+                  <li key={page.slug || page.title}>
+                    <Link
+                      href={page.url}
+                      className="hover:text-neutral-950 transition-colors block"
+                    >
+                      {page.title}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="py-1 text-[11px] text-neutral-400">
+                {/* Safe empty Policies area when no published pages exist */}
+              </div>
+            )}
           </div>
         </div>
 
@@ -264,4 +202,3 @@ export const Footer: React.FC = () => {
     </footer>
   );
 };
-

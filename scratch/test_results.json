@@ -1,0 +1,20 @@
+{
+  "scenario_1_create_page": "PASS",
+  "scenario_2_appears_in_policies": "PASS",
+  "scenario_3_create_lower_rank": "PASS",
+  "scenario_4_order_updates_correctly": "PASS",
+  "scenario_5_disable_footer_visibility": "PASS",
+  "scenario_6_link_disappears": "PASS",
+  "scenario_7_change_page_title": "PASS",
+  "scenario_8_footer_updates_immediately": "PASS",
+  "scenario_9_unpublish_page": "PASS",
+  "scenario_10_link_disappears_on_unpublish": "PASS",
+  "scenario_11_delete_page": "PASS",
+  "scenario_12_link_disappears_on_delete": "PASS",
+  "scenario_13_empty_api_result": "PASS",
+  "scenario_14_no_hardcoded_links_reappear": "PASS",
+  "scenario_15_simulate_api_failure": "PASS",
+  "scenario_16_rest_of_footer_works": "PASS",
+  "scenario_17_help_support_links_unchanged": "PASS",
+  "scenario_18_mobile_desktop_layouts": "PASS"
+}

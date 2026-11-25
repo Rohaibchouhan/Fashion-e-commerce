@@ -1,7 +1,28 @@
 import React from "react";
 import { PolicyWrapper } from "@/components/layout/policy-wrapper";
+import { CmsService } from "@/services/cms.service";
+import { sanitizeHtml } from "@/lib/sanitize";
 
-export default function ReturnPolicyPage() {
+export const revalidate = 30;
+
+export default async function ReturnPolicyPage() {
+  const cmsPage = await CmsService.getPage("returns");
+
+  if (cmsPage) {
+    return (
+      <PolicyWrapper
+        title={cmsPage.title}
+        subtitle={cmsPage.excerpt || "Comprehensive 30-day effortless return guidelines"}
+        lastUpdated="Active Store Policy"
+      >
+        <div
+          className="prose prose-neutral max-w-none text-xs sm:text-sm text-neutral-700 leading-relaxed space-y-4"
+          dangerouslySetInnerHTML={{ __html: sanitizeHtml(cmsPage.content) }}
+        />
+      </PolicyWrapper>
+    );
+  }
+
   return (
     <PolicyWrapper
       title="Return Policy"
@@ -17,9 +38,7 @@ export default function ReturnPolicyPage() {
 
       <section className="space-y-3">
         <h2 className="text-base font-bold text-neutral-900">2. Item Condition Requirements</h2>
-        <p>
-          To qualify for a full refund or exchange:
-        </p>
+        <p>To qualify for a full refund or exchange:</p>
         <ul className="list-disc pl-5 space-y-1">
           <li>Garments must be unworn, unwashed, and in original condition.</li>
           <li>All care tags, branded paper tags, and spare buttons must remain attached.</li>
@@ -36,4 +55,3 @@ export default function ReturnPolicyPage() {
     </PolicyWrapper>
   );
 }
-

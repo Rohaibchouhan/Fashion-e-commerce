@@ -66,7 +66,31 @@
             background: #CBD5E1;
             border-radius: 3px;
         }
+
+        /* Material Symbols Outlined font styling for Google Stitch UI */
+        .material-symbols-outlined {
+            font-family: 'Material Symbols Outlined' !important;
+            font-weight: normal;
+            font-style: normal;
+            font-size: 20px;
+            line-height: 1;
+            letter-spacing: normal;
+            text-transform: none;
+            display: inline-block;
+            white-space: nowrap;
+            word-wrap: normal;
+            direction: ltr;
+            -webkit-font-feature-settings: 'liga';
+            -webkit-font-smoothing: antialiased;
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+            vertical-align: middle;
+        }
     </style>
+
+    <!-- Material Symbols Outlined from Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet">
+
+    @stack('styles')
 </head>
 <body class="bg-[#F8F9FA] text-[#111111] font-sans antialiased min-h-screen flex selection:bg-neutral-900 selection:text-white">
     <div x-data="{ mobileSidebarOpen: false }" class="min-h-screen flex flex-1 w-full">
@@ -704,5 +728,7 @@
             </div>
         </main>
     </div>
+
+    @stack('scripts')
 </body>
 </html>

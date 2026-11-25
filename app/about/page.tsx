@@ -2,13 +2,18 @@ import React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
-import { Leaf, Award, ShieldCheck, HeartHandshake, Sparkles, ArrowRight } from "lucide-react";
-import { APP_CONFIG } from "@/constants";
+import { Leaf, Award, HeartHandshake, ArrowRight } from "lucide-react";
+import { CmsService } from "@/services/cms.service";
+import { sanitizeHtml } from "@/lib/sanitize";
 
-export default function AboutPage() {
+export const revalidate = 30;
+
+export default async function AboutPage() {
+  const cmsPage = await CmsService.getPage("about-us");
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-14 space-y-16">
-      <Breadcrumb items={[{ label: "Home", href: "/" }, { label: "About Us" }]} />
+      <Breadcrumb items={[{ label: "Home", href: "/" }, { label: cmsPage?.title || "About Us" }]} />
 
       {/* Hero Story Banner */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
@@ -17,10 +22,11 @@ export default function AboutPage() {
             Our Brand Philosophy
           </span>
           <h1 className="text-3xl sm:text-5xl font-black text-neutral-900 tracking-tight leading-tight">
-            We Believe Great Clothes Make Everyday Living Effortless.
+            {cmsPage?.title || "We Believe Great Clothes Make Everyday Living Effortless."}
           </h1>
           <p className="text-sm text-neutral-600 leading-relaxed">
-            Founded with a singular conviction: daily dressing should neither require agonizing over trends nor compromising on tactile comfort. We build understated, high-grade essentials engineered to be worn, loved, and washed on repeat.
+            {cmsPage?.excerpt ||
+              "Founded with a singular conviction: daily dressing should neither require agonizing over trends nor compromising on tactile comfort. We build understated, high-grade essentials engineered to be worn, loved, and washed on repeat."}
           </p>
           <div className="pt-2">
             <Link
@@ -42,6 +48,19 @@ export default function AboutPage() {
           />
         </div>
       </div>
+
+      {/* Dynamic Editorial Content if published in CMS */}
+      {cmsPage?.content && (
+        <div className="bg-white rounded-3xl border border-neutral-200/80 p-8 sm:p-12 shadow-xs space-y-4">
+          <span className="text-[11px] font-bold uppercase tracking-widest text-neutral-400">
+            Atelier Statement
+          </span>
+          <div
+            className="prose prose-neutral max-w-none text-xs sm:text-sm text-neutral-700 leading-relaxed"
+            dangerouslySetInnerHTML={{ __html: sanitizeHtml(cmsPage.content) }}
+          />
+        </div>
+      )}
 
       {/* Core Values Pillars */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pt-8 border-t border-neutral-200">
@@ -78,4 +97,3 @@ export default function AboutPage() {
     </div>
   );
 }
-

@@ -13,8 +13,10 @@ use App\Models\Page;
 use App\Models\Product;
 use App\Models\TrustBadge;
 use App\Models\User;
+use App\Services\CacheRevalidationService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -122,6 +124,8 @@ class CmsController extends Controller
             'content' => 'required|string',
             'excerpt' => 'nullable|string|max:500',
             'is_published' => 'nullable|boolean',
+            'show_in_footer' => 'nullable|boolean',
+            'sort_order' => 'nullable|integer|min:0',
             'meta_title' => 'nullable|string|max:200',
             'meta_description' => 'nullable|string|max:500',
         ]);
@@ -139,7 +143,16 @@ class CmsController extends Controller
             $validated['is_published'] = $request->boolean('is_published', true);
         }
 
-        $page = Page::create($validated);
+        $validated['show_in_footer'] = $request->boolean('show_in_footer', false);
+        $validated['sort_order'] = max(0, (int) $request->input('sort_order', 0));
+
+        $page = DB::transaction(function () use ($validated) {
+            $created = Page::create($validated);
+            DB::afterCommit(function () {
+                CacheRevalidationService::revalidateTag('footer-pages');
+            });
+            return $created;
+        });
 
         return redirect()->route('admin.cms.pages')
             ->with('success', "Page '{$page->title}' created successfully.");
@@ -158,6 +171,8 @@ class CmsController extends Controller
             'content' => 'required|string',
             'excerpt' => 'nullable|string|max:500',
             'is_published' => 'nullable|boolean',
+            'show_in_footer' => 'nullable|boolean',
+            'sort_order' => 'nullable|integer|min:0',
             'meta_title' => 'nullable|string|max:200',
             'meta_description' => 'nullable|string|max:500',
         ]);
@@ -176,7 +191,15 @@ class CmsController extends Controller
             $validated['is_published'] = $request->boolean('is_published');
         }
 
-        $page->update($validated);
+        $validated['show_in_footer'] = $request->boolean('show_in_footer', false);
+        $validated['sort_order'] = max(0, (int) $request->input('sort_order', 0));
+
+        DB::transaction(function () use ($page, $validated) {
+            $page->update($validated);
+            DB::afterCommit(function () {
+                CacheRevalidationService::revalidateTag('footer-pages');
+            });
+        });
 
         return redirect()->route('admin.cms.pages')
             ->with('success', "Page '{$page->title}' updated successfully.");
@@ -185,7 +208,12 @@ class CmsController extends Controller
     public function destroyPage(Page $page)
     {
         $title = $page->title;
-        $page->delete();
+        DB::transaction(function () use ($page) {
+            $page->delete();
+            DB::afterCommit(function () {
+                CacheRevalidationService::revalidateTag('footer-pages');
+            });
+        });
 
         return redirect()->route('admin.cms.pages')
             ->with('success', "Page '{$title}' has been removed.");
@@ -205,14 +233,24 @@ class CmsController extends Controller
             return back()->with('error', 'Please select at least one page.');
         }
 
+        DB::transaction(function () use ($action, $ids) {
+            if ($action === 'publish') {
+                Page::whereIn('id', $ids)->update(['is_published' => true]);
+            } elseif ($action === 'draft') {
+                Page::whereIn('id', $ids)->update(['is_published' => false]);
+            } elseif ($action === 'delete') {
+                Page::whereIn('id', $ids)->delete();
+            }
+            DB::afterCommit(function () {
+                CacheRevalidationService::revalidateTag('footer-pages');
+            });
+        });
+
         if ($action === 'publish') {
-            Page::whereIn('id', $ids)->update(['is_published' => true]);
             return back()->with('success', count($ids) . ' pages published.');
         } elseif ($action === 'draft') {
-            Page::whereIn('id', $ids)->update(['is_published' => false]);
             return back()->with('success', count($ids) . ' pages moved to draft.');
         } elseif ($action === 'delete') {
-            Page::whereIn('id', $ids)->delete();
             return back()->with('success', count($ids) . ' pages permanently deleted.');
         }
 

@@ -1,8 +1,29 @@
 import React from "react";
 import { PolicyWrapper } from "@/components/layout/policy-wrapper";
+import { CmsService } from "@/services/cms.service";
+import { sanitizeHtml } from "@/lib/sanitize";
 import { APP_CONFIG } from "@/constants";
 
-export default function ShippingPolicyPage() {
+export const revalidate = 30;
+
+export default async function ShippingPolicyPage() {
+  const cmsPage = await CmsService.getPage("shipping-returns");
+
+  if (cmsPage) {
+    return (
+      <PolicyWrapper
+        title={cmsPage.title}
+        subtitle={cmsPage.excerpt || "Fulfillment speeds, carrier partnerships, and international delivery rates"}
+        lastUpdated="Active Store Policy"
+      >
+        <div
+          className="prose prose-neutral max-w-none text-xs sm:text-sm text-neutral-700 leading-relaxed space-y-4"
+          dangerouslySetInnerHTML={{ __html: sanitizeHtml(cmsPage.content) }}
+        />
+      </PolicyWrapper>
+    );
+  }
+
   return (
     <PolicyWrapper
       title="Shipping Policy"
@@ -28,10 +49,8 @@ export default function ShippingPolicyPage() {
         <ul className="list-disc pl-5 space-y-1">
           <li><strong>Standard Ground (3-5 business days):</strong> $5.99 (Free on orders $50+)</li>
           <li><strong>Express Air (1-2 business days):</strong> $14.99</li>
-          <li><strong>Priority Next Day (Guaranteed next day):</strong> $24.99</li>
         </ul>
       </section>
     </PolicyWrapper>
   );
 }
-

@@ -333,30 +333,36 @@
                     </div>
                 </div>
 
-                <!-- Page Attributes Panel -->
+                <!-- Storefront Footer Settings Card -->
                 <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col gap-4">
                     <div class="flex items-center gap-2 pb-3 border-b border-slate-100">
-                        <span class="material-symbols-outlined text-[20px] text-slate-900">layers</span>
-                        <h2 class="text-sm font-bold text-slate-900">Page Attributes</h2>
+                        <span class="material-symbols-outlined text-[20px] text-slate-900">dock_to_bottom</span>
+                        <h2 class="text-sm font-bold text-slate-900">Storefront Footer Settings</h2>
                     </div>
 
-                    <div class="space-y-1">
-                        <label class="text-xs font-bold text-slate-700">Editorial Template</label>
-                        <select class="w-full h-9 px-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:outline-none">
-                            <option value="standard" selected>Standard Policy Template (Split Grid)</option>
-                            <option value="fullwidth">Wide Full-Width Lookbook</option>
-                            <option value="legal">Legal &amp; Compliance Layout</option>
-                            <option value="faq">Interactive Accordion Matrix</option>
-                        </select>
+                    <!-- Show in Policies Footer Toggle -->
+                    <div class="space-y-1.5">
+                        <div class="flex items-center justify-between">
+                            <label class="text-xs font-bold text-slate-700">Show in Policies Footer</label>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="hidden" name="show_in_footer" value="0">
+                                <input type="checkbox" name="show_in_footer" value="1" class="sr-only peer" {{ old('show_in_footer', $page->show_in_footer) ? 'checked' : '' }}>
+                                <div class="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-slate-950"></div>
+                            </label>
+                        </div>
+                        <p class="text-[11px] text-slate-500 leading-normal">
+                            Enable to display this page link dynamically in the storefront's Policies footer column.
+                        </p>
                     </div>
 
-                    <div class="space-y-1">
-                        <label class="text-xs font-bold text-slate-700">Parent Hierarchy</label>
-                        <select class="w-full h-9 px-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:outline-none">
-                            <option value="0" selected>(No Parent / Root Page)</option>
-                            <option value="1">Customer Service &amp; Concierge</option>
-                            <option value="2">Legal, Compliance &amp; Governance</option>
-                        </select>
+                    <!-- Display Order (Rank) -->
+                    <div class="space-y-1.5 pt-2 border-t border-slate-100">
+                        <label class="text-xs font-bold text-slate-700 block">Display Order</label>
+                        <input type="number" name="sort_order" min="0" value="{{ old('sort_order', $page->sort_order ?? 0) }}"
+                            class="w-full h-9 px-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-800 focus:outline-none focus:bg-white focus:ring-1 focus:ring-black">
+                        <p class="text-[11px] text-slate-500 leading-normal">
+                            Determines footer link ranking. Lower numbers appear first (e.g., 1, 2, 3).
+                        </p>
                     </div>
                 </div>
 
@@ -415,7 +421,11 @@
             },
 
             submitPage(status) {
-                this.isPublished = status ? '1' : '0';
+                if (status === '0' || status === 0 || status === false) {
+                    this.isPublished = '0';
+                } else {
+                    this.isPublished = '1';
+                }
                 document.getElementById('is_published_input').value = this.isPublished;
                 
                 // Sync Summernote content to textarea

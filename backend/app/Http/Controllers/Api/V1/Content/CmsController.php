@@ -73,6 +73,71 @@ class CmsController extends Controller
         ]);
     }
 
+    public function footerPages(): JsonResponse
+    {
+        $pages = Page::published()
+            ->inFooter()
+            ->orderBy('sort_order', 'asc')
+            ->orderBy('id', 'asc')
+            ->get(['id', 'title', 'slug', 'sort_order']);
+
+        $data = $pages->map(function ($page) {
+            return [
+                'title' => $page->title,
+                'slug' => $page->slug,
+                'sort_order' => (int) $page->sort_order,
+                'url' => self::resolvePageUrl($page->slug),
+            ];
+        });
+
+        return response()->json([
+            'success' => true,
+            'data' => $data,
+        ]);
+    }
+
+    public static function resolvePageUrl(string $slug): string
+    {
+        $slug = trim($slug);
+        $policyMap = [
+            'privacy' => '/policies/privacy',
+            'privacy-policy' => '/policies/privacy',
+            'terms' => '/policies/terms',
+            'terms-conditions' => '/policies/terms',
+            'terms-and-conditions' => '/policies/terms',
+            'return' => '/policies/returns',
+            'returns' => '/policies/returns',
+            'return-policy' => '/policies/returns',
+            'returns-policy' => '/policies/returns',
+            'refund' => '/policies/refund',
+            'refund-policy' => '/policies/refund',
+            'refunds-policy' => '/policies/refund',
+            'shipping' => '/policies/shipping',
+            'shipping-policy' => '/policies/shipping',
+            'shipping-returns' => '/policies/shipping',
+            'cancellation' => '/policies/cancellation',
+            'cancellation-policy' => '/policies/cancellation',
+            'exchange' => '/policies/exchange',
+            'exchange-policy' => '/policies/exchange',
+            'exchanges-policy' => '/policies/exchange',
+            'payment' => '/policies/payment',
+            'payment-policy' => '/policies/payment',
+            'cookie' => '/policies/cookies',
+            'cookies' => '/policies/cookies',
+            'cookie-policy' => '/policies/cookies',
+        ];
+
+        if (isset($policyMap[$slug])) {
+            return $policyMap[$slug];
+        }
+
+        if (preg_match('/^[a-z0-9\-]+$/i', $slug)) {
+            return '/pages/' . urlencode($slug);
+        }
+
+        return '/pages/' . urlencode($slug);
+    }
+
     public function page(string $slug): JsonResponse
     {
         $page = Page::published()->where('slug', $slug)->first();

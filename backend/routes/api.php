@@ -128,6 +128,7 @@ Route::prefix('v1')->group(function () {
         Route::get('homepage-sections', [CmsController::class, 'homepageSections']);
         Route::get('trust-badges', [CmsController::class, 'trustBadges']);
         Route::get('faqs', [CmsController::class, 'faqs']);
+        Route::get('footer-pages', [CmsController::class, 'footerPages']);
         Route::get('pages/{slug}', [CmsController::class, 'page']);
         Route::get('blog/posts', [CmsController::class, 'blogPosts']);
         Route::get('blog/posts/{slug}', [CmsController::class, 'blogPost']);
