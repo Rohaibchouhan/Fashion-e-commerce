@@ -1,0 +1,2 @@
+# WearDay Laravel Scheduler (runs every minute; individual tasks control their own cadence)
+* * * * * cd /var/www/wearday && php artisan schedule:run >> /dev/null 2>&1

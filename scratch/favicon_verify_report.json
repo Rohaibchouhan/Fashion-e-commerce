@@ -1,0 +1,343 @@
+{
+  "pages": {
+    "public_home": {
+      "url": "http://192.168.100.106:3000/",
+      "title": "WearDay — Everyday Looks. Made Effortless.",
+      "links": [
+        {
+          "rel": "manifest",
+          "href": "/manifest.webmanifest",
+          "sizes": null,
+          "type": null
+        },
+        {
+          "rel": "shortcut icon",
+          "href": "/favicon.ico?v=2",
+          "sizes": null,
+          "type": null
+        },
+        {
+          "rel": "icon",
+          "href": "/favicon.svg?v=2",
+          "sizes": null,
+          "type": "image/svg+xml"
+        },
+        {
+          "rel": "icon",
+          "href": "/favicon-32x32.png?v=2",
+          "sizes": "32x32",
+          "type": "image/png"
+        },
+        {
+          "rel": "icon",
+          "href": "/favicon-16x16.png?v=2",
+          "sizes": "16x16",
+          "type": "image/png"
+        },
+        {
+          "rel": "apple-touch-icon",
+          "href": "/apple-touch-icon.png?v=2",
+          "sizes": "180x180",
+          "type": "image/png"
+        }
+      ]
+    },
+    "public_shop": {
+      "url": "http://192.168.100.106:3000/shop",
+      "title": "WearDay — Everyday Looks. Made Effortless.",
+      "links": [
+        {
+          "rel": "manifest",
+          "href": "/manifest.webmanifest",
+          "sizes": null,
+          "type": null
+        },
+        {
+          "rel": "shortcut icon",
+          "href": "/favicon.ico?v=2",
+          "sizes": null,
+          "type": null
+        },
+        {
+          "rel": "icon",
+          "href": "/favicon.svg?v=2",
+          "sizes": null,
+          "type": "image/svg+xml"
+        },
+        {
+          "rel": "icon",
+          "href": "/favicon-32x32.png?v=2",
+          "sizes": "32x32",
+          "type": "image/png"
+        },
+        {
+          "rel": "icon",
+          "href": "/favicon-16x16.png?v=2",
+          "sizes": "16x16",
+          "type": "image/png"
+        },
+        {
+          "rel": "apple-touch-icon",
+          "href": "/apple-touch-icon.png?v=2",
+          "sizes": "180x180",
+          "type": "image/png"
+        }
+      ]
+    },
+    "public_faq": {
+      "url": "http://192.168.100.106:3000/faq",
+      "title": "Frequently Asked Questions | WearDay Atelier",
+      "links": [
+        {
+          "rel": "manifest",
+          "href": "/manifest.webmanifest",
+          "sizes": null,
+          "type": null
+        },
+        {
+          "rel": "shortcut icon",
+          "href": "/favicon.ico?v=2",
+          "sizes": null,
+          "type": null
+        },
+        {
+          "rel": "icon",
+          "href": "/favicon.svg?v=2",
+          "sizes": null,
+          "type": "image/svg+xml"
+        },
+        {
+          "rel": "icon",
+          "href": "/favicon-32x32.png?v=2",
+          "sizes": "32x32",
+          "type": "image/png"
+        },
+        {
+          "rel": "icon",
+          "href": "/favicon-16x16.png?v=2",
+          "sizes": "16x16",
+          "type": "image/png"
+        },
+        {
+          "rel": "apple-touch-icon",
+          "href": "/apple-touch-icon.png?v=2",
+          "sizes": "180x180",
+          "type": "image/png"
+        }
+      ]
+    },
+    "admin_login": {
+      "url": "http://192.168.100.106:8000/admin/login",
+      "title": "Admin Sign In | WearDay Fashion",
+      "links": [
+        {
+          "rel": "icon",
+          "href": "/favicon.svg?v=2",
+          "sizes": null,
+          "type": "image/svg+xml"
+        },
+        {
+          "rel": "icon",
+          "href": "/favicon-32x32.png?v=2",
+          "sizes": "32x32",
+          "type": "image/png"
+        },
+        {
+          "rel": "icon",
+          "href": "/favicon-16x16.png?v=2",
+          "sizes": "16x16",
+          "type": "image/png"
+        },
+        {
+          "rel": "shortcut icon",
+          "href": "/favicon.ico?v=2",
+          "sizes": null,
+          "type": null
+        },
+        {
+          "rel": "apple-touch-icon",
+          "href": "/apple-touch-icon.png?v=2",
+          "sizes": "180x180",
+          "type": null
+        },
+        {
+          "rel": "manifest",
+          "href": "/site.webmanifest",
+          "sizes": null,
+          "type": null
+        }
+      ]
+    },
+    "admin_dashboard": {
+      "url": "http://192.168.100.106:8000/admin",
+      "title": "Business Intelligence & Operations | WEARDAY ATELIER",
+      "links": [
+        {
+          "rel": "icon",
+          "href": "/favicon.svg?v=2",
+          "sizes": null,
+          "type": "image/svg+xml"
+        },
+        {
+          "rel": "icon",
+          "href": "/favicon-32x32.png?v=2",
+          "sizes": "32x32",
+          "type": "image/png"
+        },
+        {
+          "rel": "icon",
+          "href": "/favicon-16x16.png?v=2",
+          "sizes": "16x16",
+          "type": "image/png"
+        },
+        {
+          "rel": "shortcut icon",
+          "href": "/favicon.ico?v=2",
+          "sizes": null,
+          "type": null
+        },
+        {
+          "rel": "apple-touch-icon",
+          "href": "/apple-touch-icon.png?v=2",
+          "sizes": "180x180",
+          "type": null
+        },
+        {
+          "rel": "manifest",
+          "href": "/site.webmanifest",
+          "sizes": null,
+          "type": null
+        }
+      ]
+    },
+    "admin_cms_pages": {
+      "url": "http://192.168.100.106:8000/admin/cms/pages",
+      "title": "Content Management — WearDay Atelier | WEARDAY ATELIER",
+      "links": [
+        {
+          "rel": "icon",
+          "href": "/favicon.svg?v=2",
+          "sizes": null,
+          "type": "image/svg+xml"
+        },
+        {
+          "rel": "icon",
+          "href": "/favicon-32x32.png?v=2",
+          "sizes": "32x32",
+          "type": "image/png"
+        },
+        {
+          "rel": "icon",
+          "href": "/favicon-16x16.png?v=2",
+          "sizes": "16x16",
+          "type": "image/png"
+        },
+        {
+          "rel": "shortcut icon",
+          "href": "/favicon.ico?v=2",
+          "sizes": null,
+          "type": null
+        },
+        {
+          "rel": "apple-touch-icon",
+          "href": "/apple-touch-icon.png?v=2",
+          "sizes": "180x180",
+          "type": null
+        },
+        {
+          "rel": "manifest",
+          "href": "/site.webmanifest",
+          "sizes": null,
+          "type": null
+        }
+      ]
+    }
+  },
+  "assets": {
+    "storefront": {
+      "/favicon.ico": {
+        "status": 200,
+        "contentType": "image/x-icon",
+        "bytes": 1405
+      },
+      "/favicon.svg": {
+        "status": 200,
+        "contentType": "image/svg+xml",
+        "bytes": 337
+      },
+      "/favicon-16x16.png": {
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": 474
+      },
+      "/favicon-32x32.png": {
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": 893
+      },
+      "/apple-touch-icon.png": {
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": 4464
+      },
+      "/android-chrome-192x192.png": {
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": 4764
+      },
+      "/android-chrome-512x512.png": {
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": 15280
+      },
+      "/manifest.webmanifest": {
+        "status": 200,
+        "contentType": "application/manifest+json",
+        "bytes": 466
+      }
+    },
+    "admin": {
+      "/favicon.ico": {
+        "status": 200,
+        "contentType": "image/vnd.microsoft.icon",
+        "bytes": 1405
+      },
+      "/favicon.svg": {
+        "status": 200,
+        "contentType": "image/svg+xml",
+        "bytes": 337
+      },
+      "/favicon-16x16.png": {
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": 474
+      },
+      "/favicon-32x32.png": {
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": 893
+      },
+      "/apple-touch-icon.png": {
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": 4464
+      },
+      "/android-chrome-192x192.png": {
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": 4764
+      },
+      "/android-chrome-512x512.png": {
+        "status": 200,
+        "contentType": "image/png",
+        "bytes": 15280
+      },
+      "/site.webmanifest": {
+        "status": 200,
+        "contentType": "application/manifest+json",
+        "bytes": 513
+      }
+    }
+  },
+  "failed404s": []
+}

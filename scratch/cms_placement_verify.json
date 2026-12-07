@@ -1,0 +1,22 @@
+{
+  "shipping_initial_placement": "policies",
+  "shipping_changed_placement_persisted": "PASS",
+  "live_Shipping & Returns Policy": "PASS",
+  "preview_Shipping & Returns Policy": "PASS",
+  "live_Terms & Conditions": "PASS",
+  "preview_Terms & Conditions": "PASS",
+  "live_Privacy Policy": "PASS",
+  "preview_Privacy Policy": "PASS",
+  "draft_no_live_button": "PASS",
+  "draft_preview_accessible": "PASS",
+  "draft_public_returns_404": "PASS",
+  "hidden_nav_public_accessible": "PASS",
+  "footer_menu_tab_shows_all_columns": "PASS",
+  "storefront_collection_links": "PASS",
+  "storefront_help_links": "PASS",
+  "storefront_policies_links": "PASS",
+  "draft_excluded_from_footer": "PASS",
+  "hidden_excluded_from_footer": "PASS",
+  "live_shipping_page_renders_content": "PASS",
+  "console_errors": []
+}

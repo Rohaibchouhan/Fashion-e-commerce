@@ -1,0 +1,25 @@
+{
+  "name": "WEARDAY ATELIER Admin",
+  "short_name": "WearDay Admin",
+  "start_url": "/admin",
+  "display": "standalone",
+  "background_color": "#0C0E12",
+  "theme_color": "#141413",
+  "icons": [
+    {
+      "src": "/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
