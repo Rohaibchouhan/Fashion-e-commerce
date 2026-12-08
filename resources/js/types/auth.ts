@@ -20,6 +20,13 @@ export interface UserRoleInfo {
   description?: string;
 }
 
+export interface CustomerProfile {
+  dateOfBirth: string | null;
+  gender: "men" | "women" | "other" | "unspecified";
+  preferredCurrency: string;
+  marketingOptIn: boolean;
+}
+
 export interface User {
   id: string;
   name: string;
@@ -32,6 +39,7 @@ export interface User {
   role?: string;
   roleSlug?: string;
   roles?: string[];
+  customerProfile?: CustomerProfile | null;
   createdAt: string;
   emailVerifiedAt?: string | null;
   deletionRequestedAt?: string | null;

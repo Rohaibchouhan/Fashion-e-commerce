@@ -88,7 +88,7 @@ export default function OrderConfirmationPage({
         spread: 60,
         origin: { y: 0.6 },
       });
-    } catch (e) {
+    } catch {
       // ignore in headless
     }
 
@@ -139,7 +139,7 @@ export default function OrderConfirmationPage({
   }
 
   const paymentDisplay = getPaymentStatusDisplay(
-    order.paymentStatus ?? (order as any).payment_status
+    order.paymentStatus ?? (order as unknown as { payment_status?: string }).payment_status
   );
   const toneStyle = TONE_CLASSES[paymentDisplay.tone];
 
@@ -315,12 +315,12 @@ export default function OrderConfirmationPage({
               Delivery Destination
             </h4>
             <p className="font-bold text-neutral-900">
-              {order.shippingAddress?.firstName || (order.shippingAddress as any)?.first_name}{" "}
-              {order.shippingAddress?.lastName || (order.shippingAddress as any)?.last_name}
+              {order.shippingAddress?.firstName || (order.shippingAddress as unknown as { first_name?: string })?.first_name}{" "}
+              {order.shippingAddress?.lastName || (order.shippingAddress as unknown as { last_name?: string })?.last_name}
             </p>
             <p className="text-neutral-600">{order.shippingAddress?.street}</p>
             <p className="text-neutral-600">
-              {order.shippingAddress?.city}, {order.shippingAddress?.state} {order.shippingAddress?.zipCode || (order.shippingAddress as any)?.postal_code}
+              {order.shippingAddress?.city}, {order.shippingAddress?.state} {order.shippingAddress?.zipCode || (order.shippingAddress as unknown as { postal_code?: string })?.postal_code}
             </p>
             <p className="text-neutral-600">{order.shippingAddress?.country || "United States"}</p>
           </div>

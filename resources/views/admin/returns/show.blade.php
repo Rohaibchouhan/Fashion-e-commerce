@@ -36,7 +36,7 @@
             </button>
             @endif
 
-            @php($hasActiveOrProcessedRefund = $return->refunds->contains(fn ($r) => in_array($r->status, ['processed', 'processing', 'pending', 'manual_required'], true)))
+            @php($hasActiveOrProcessedRefund = $return->refunds->contains(fn ($r) => in_array($r->status, ['processed', 'pending', 'manual_required'], true)))
             @if($return->inspected_at && $return->status->value === 'inspected' && $return->resolution === 'refund' && !$hasActiveOrProcessedRefund)
             <form action="{{ route('admin.returns.refund', $return->id) }}" method="POST" onsubmit="return confirm('Process refund of ${{ number_format($return->refund_amount, 2) }}?')">
                 @csrf

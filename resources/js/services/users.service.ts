@@ -1,5 +1,5 @@
 import { User, Address, UserRoleInfo } from "@/types/auth";
-import { ApiClient, ApiResponse, PaginationMeta } from "@/services/api-client";
+import { ApiClient, PaginationMeta } from "@/services/api-client";
 
 export interface GetUsersParams {
   search?: string;
@@ -45,7 +45,7 @@ export class UsersService {
     users: User[];
     meta?: PaginationMeta;
   }> {
-    const res = await ApiClient.get<User[]>("/admin/users", params as any);
+    const res = await ApiClient.get<User[]>("/admin/users", params as Record<string, string | number | boolean | undefined>);
     return {
       users: res.data || [],
       meta: res.meta,
@@ -100,7 +100,7 @@ export class UsersService {
    */
   static async deleteUser(id: string | number): Promise<{ status: string; message: string }> {
     const res = await ApiClient.delete<{ status: string; message: string }>(`/admin/users/${id}`);
-    return (res.data || res) as any;
+    return (res.data || (res as unknown as { status: string; message: string }));
   }
 
   /**

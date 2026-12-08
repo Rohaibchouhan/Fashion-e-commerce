@@ -25,7 +25,7 @@ export default function CancellationPolicyPage() {
       <section className="space-y-3">
         <h2 className="text-base font-bold text-neutral-900">3. Orders Already Dispatched</h2>
         <p>
-          If your shipment has already transitioned to "Packed" or "Dispatched", we are unable to intercept the parcel in transit. In this case, please utilize our free prepaid returns portal upon delivery for a complete refund.
+          If your shipment has already transitioned to &ldquo;Packed&rdquo; or &ldquo;Dispatched&rdquo;, we are unable to intercept the parcel in transit. In this case, please utilize our free prepaid returns portal upon delivery for a complete refund.
         </p>
       </section>
     </PolicyWrapper>

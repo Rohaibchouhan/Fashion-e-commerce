@@ -17,7 +17,7 @@ class CategoryResource extends JsonResource
             'image' => $this->image,
             'gender' => $this->gender,
             'showInHomepageSlider' => (bool) ($this->show_in_homepage_slider ?? true),
-            'itemCount' => (int) ($this->products_count ?? $this->products()->count()),
+            'itemCount' => (int) ($this->products_count ?? $this->products()->where('is_active', true)->count()),
             'parentId' => $this->parent_id ? (string) $this->parent_id : null,
             'children' => CategoryResource::collection($this->whenLoaded('children')),
         ];

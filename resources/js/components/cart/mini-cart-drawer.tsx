@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Drawer } from "@/components/ui/drawer";
 import { useCartStore } from "@/stores/cart-store";
 import { formatPrice } from "@/lib/utils";
-import { Plus, Minus, Trash2, ArrowRight, ShoppingBag, Sparkles, Tag, Check } from "lucide-react";
+import { Plus, Minus, Trash2, ArrowRight, ShoppingBag, Sparkles, Tag } from "lucide-react";
 import { APP_CONFIG } from "@/constants";
 import { CartService } from "@/services/cart.service";
 import { toast } from "@/components/ui/toast";
@@ -51,8 +51,8 @@ export const MiniCartDrawer: React.FC = () => {
       applyCoupon(res.coupon);
       toast.success("Coupon Applied!", `${res.coupon.description}`);
       setCouponCode("");
-    } catch (err: any) {
-      const errorMsg = err.message || "Invalid coupon code. Please try again.";
+    } catch (err: unknown) {
+      const errorMsg = (err instanceof Error ? err.message : undefined) || "Invalid coupon code. Please try again.";
       setCouponError(errorMsg);
       toast.error("Invalid Promo Code", errorMsg);
     } finally {

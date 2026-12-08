@@ -547,6 +547,8 @@ class PaymentController extends Controller
                     'paid_at' => $lockedOrder->paid_at ?? now(),
                 ]);
 
+                app(\App\Services\Payments\PaymentTransactionService::class)->clearOrderCart($lockedOrder);
+
                 if ($proof) {
                     $proof->update([
                         'status' => 'approved',

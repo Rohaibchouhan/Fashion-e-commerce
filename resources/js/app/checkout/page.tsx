@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,37 +13,34 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { SHIPPING_METHODS } from "@/constants";
-import { CheckoutService, CheckoutQuote, PaymentMethodOption } from "@/services/checkout.service";
+import { CheckoutService, CheckoutQuote, CreateOrderPayload, PaymentMethodOption } from "@/services/checkout.service";
 import {
   ShieldCheck,
   Lock,
   CreditCard,
   CheckCircle2,
-  User,
-  Truck,
   AlertCircle,
   Tag,
-  PlusCircle,
-  MapPin,
   Check,
   Loader2,
 } from "lucide-react";
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
   const {
     items,
     coupon: cartCoupon,
+    syncCart,
     clearCart,
     applyCoupon: setCartCoupon,
     removeCoupon: removeCartCoupon,
   } = useCartStore();
   const { user, isAuthenticated, login } = useAuthStore();
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // Authentication mode for unauthenticated visitors
   const [authMode, setAuthMode] = useState<"new_account" | "sign_in">("new_account");
@@ -58,7 +55,7 @@ export default function CheckoutPage() {
   const [authPhone, setAuthPhone] = useState("");
 
   // Address selection
-  const savedAddresses = user?.addresses || [];
+  const savedAddresses = useMemo(() => user?.addresses || [], [user?.addresses]);
   const defaultAddress = savedAddresses.find((a) => a.isDefaultShipping) || savedAddresses[0];
 
   const [selectedAddressMode, setSelectedAddressMode] = useState<"saved" | "new">(
@@ -165,84 +162,89 @@ export default function CheckoutPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [
+    selectedAddressMode,
+    selectedAddressId,
+    user?.addresses,
+    newShippingAddress.country,
+    newShippingAddress.state,
+  ]);
 
-  // Coupon state (initialized from cart store so cart coupons persist into checkout)
+  // Coupon state derived directly from authoritative Zustand cart store (handles initial + late hydration)
   const [couponInput, setCouponInput] = useState("");
-  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(() => cartCoupon?.code || null);
+  const appliedCoupon = cartCoupon?.code ? cartCoupon.code.toUpperCase() : null;
+  const [isApplyingCoupon, setIsApplyingCoupon] = useState(false);
   const [couponError, setCouponError] = useState<string | null>(null);
-  const hasSyncedCartCouponRef = useRef(false);
 
+  // Ensure cart & coupon state are synced with backend on checkout mount
   useEffect(() => {
-    if (!mounted || hasSyncedCartCouponRef.current) return;
-    hasSyncedCartCouponRef.current = true;
-    if (cartCoupon?.code && !appliedCoupon) {
-      setAppliedCoupon(cartCoupon.code.toUpperCase());
-    }
-  }, [mounted, cartCoupon?.code, appliedCoupon]);
+    void syncCart();
+  }, [syncCart]);
 
   // Server quote calculation state
   const [quote, setQuote] = useState<CheckoutQuote | null>(null);
   const [isQuoteLoading, setIsQuoteLoading] = useState(false);
-  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const quoteRequestIdRef = useRef(0);
 
   // Form submission state
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
 
   // Idempotency key per checkout attempt (persisted in sessionStorage to prevent duplicates on refresh)
-  const [idempotencyKey, setIdempotencyKey] = useState<string>("");
-  const [hasRestoredStorage, setHasRestoredStorage] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
+  const [idempotencyKey] = useState<string>(() => {
+    if (typeof window === "undefined") return "";
     const existing = sessionStorage.getItem("wearday_checkout_idempotency_key");
-    if (existing) {
-      setIdempotencyKey(existing);
-      return;
-    }
+    if (existing) return existing;
     const generated =
       typeof crypto !== "undefined" && crypto.randomUUID
         ? crypto.randomUUID()
         : `idemp-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
     sessionStorage.setItem("wearday_checkout_idempotency_key", generated);
-    setIdempotencyKey(generated);
-  }, []);
+    return generated;
+  });
+  const [hasRestoredStorage, setHasRestoredStorage] = useState(false);
 
   // Restore non-sensitive guest fields across page reloads (strictly no CVV/card info)
   useEffect(() => {
     if (typeof window === "undefined") return;
-    try {
-      const saved = sessionStorage.getItem("wearday_checkout_guest_fields");
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.authEmail) setAuthEmail(parsed.authEmail);
-        if (parsed.authName) setAuthName(parsed.authName);
-        if (parsed.authPhone) setAuthPhone(parsed.authPhone);
-        if (parsed.selectedAddressMode) setSelectedAddressMode(parsed.selectedAddressMode);
-        if (parsed.selectedAddressId) setSelectedAddressId(parsed.selectedAddressId);
-        if (parsed.newShippingAddress) {
-          setNewShippingAddress((prev) => ({ ...prev, ...parsed.newShippingAddress }));
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const saved = sessionStorage.getItem("wearday_checkout_guest_fields");
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed.authEmail) setAuthEmail(parsed.authEmail);
+          if (parsed.authName) setAuthName(parsed.authName);
+          if (parsed.authPhone) setAuthPhone(parsed.authPhone);
+          if (parsed.selectedAddressMode) setSelectedAddressMode(parsed.selectedAddressMode);
+          if (parsed.selectedAddressId) setSelectedAddressId(parsed.selectedAddressId);
+          if (parsed.newShippingAddress) {
+            setNewShippingAddress((prev) => ({ ...prev, ...parsed.newShippingAddress }));
+          }
+          if (parsed.deliveryNotes) setDeliveryNotes(parsed.deliveryNotes);
+          if (parsed.billingSameAsShipping !== undefined) {
+            setBillingSameAsShipping(parsed.billingSameAsShipping);
+          }
+          if (parsed.selectedBillingAddressId) {
+            setSelectedBillingAddressId(parsed.selectedBillingAddressId);
+          }
+          if (parsed.newBillingAddress) {
+            setNewBillingAddress((prev) => ({ ...prev, ...parsed.newBillingAddress }));
+          }
+          if (parsed.selectedShippingMethod) {
+            setSelectedShippingMethod(parsed.selectedShippingMethod);
+          }
         }
-        if (parsed.deliveryNotes) setDeliveryNotes(parsed.deliveryNotes);
-        if (parsed.billingSameAsShipping !== undefined) {
-          setBillingSameAsShipping(parsed.billingSameAsShipping);
-        }
-        if (parsed.selectedBillingAddressId) {
-          setSelectedBillingAddressId(parsed.selectedBillingAddressId);
-        }
-        if (parsed.newBillingAddress) {
-          setNewBillingAddress((prev) => ({ ...prev, ...parsed.newBillingAddress }));
-        }
-        if (parsed.selectedShippingMethod) {
-          setSelectedShippingMethod(parsed.selectedShippingMethod);
-        }
+      } catch (e) {
+        console.warn("Failed to restore checkout guest fields:", e);
+      } finally {
+        setHasRestoredStorage(true);
       }
-    } catch (e) {
-      console.warn("Failed to restore checkout guest fields:", e);
-    } finally {
-      setHasRestoredStorage(true);
-    }
+    });
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Persist non-sensitive guest fields to sessionStorage
@@ -286,53 +288,87 @@ export default function CheckoutPage() {
     if (!hasRestoredStorage) return;
     const saved = typeof window !== "undefined" ? sessionStorage.getItem("wearday_checkout_guest_fields") : null;
     if (savedAddresses.length > 0 && selectedAddressMode === "new" && !newShippingAddress.street && !saved) {
-      setSelectedAddressMode("saved");
-      setSelectedAddressId(String(defaultAddress?.id || savedAddresses[0].id));
+      queueMicrotask(() => {
+        setSelectedAddressMode("saved");
+        setSelectedAddressId(String(defaultAddress?.id || savedAddresses[0].id));
+      });
     }
-  }, [savedAddresses.length, hasRestoredStorage]);
+  }, [savedAddresses, defaultAddress?.id, selectedAddressMode, newShippingAddress.street, hasRestoredStorage]);
 
   // Fetch authoritative quote from Laravel whenever items, shipping method, or coupon changes
-  const fetchLiveQuote = useCallback(async () => {
+  useEffect(() => {
     if (items.length === 0) return;
 
-    try {
-      setIsQuoteLoading(true);
-      setQuoteError(null);
+    let active = true;
+    const requestId = ++quoteRequestIdRef.current;
+    const activeShippingAddress =
+      selectedAddressMode === "saved"
+        ? savedAddresses.find((a) => String(a.id) === String(selectedAddressId))
+        : newShippingAddress;
 
-      const activeShippingAddress =
-        selectedAddressMode === "saved"
-          ? savedAddresses.find((a) => String(a.id) === String(selectedAddressId))
-          : newShippingAddress;
+    queueMicrotask(() => {
+      if (active && requestId === quoteRequestIdRef.current) {
+        setIsQuoteLoading(true);
+      }
+    });
 
-      const serverQuote = await CheckoutService.getQuote({
-        items,
-        shippingMethodId: selectedShippingMethod,
-        couponCode: appliedCoupon || undefined,
-        shippingAddress: activeShippingAddress || undefined,
+    CheckoutService.getQuote({
+      items,
+      shippingMethodId: selectedShippingMethod,
+      couponCode: appliedCoupon || undefined,
+      shippingAddress: activeShippingAddress || undefined,
+    })
+      .then((serverQuote) => {
+        if (!active || requestId !== quoteRequestIdRef.current) return;
+        setQuote(serverQuote);
+        if (appliedCoupon && !serverQuote.couponCode) {
+          setCouponError("Coupon is invalid, expired, or ineligible for these items.");
+          void removeCartCoupon();
+        }
+      })
+      .catch((err: unknown) => {
+        if (!active || requestId !== quoteRequestIdRef.current) return;
+        setQuote(null);
+        const apiErr = err as {
+          status?: number;
+          isNetworkError?: boolean;
+          isTimeout?: boolean;
+          response?: { data?: { message?: string } };
+          message?: string;
+        };
+        const msg = apiErr?.response?.data?.message || apiErr?.message || "Failed to update totals.";
+        const isExplicitCouponRejection =
+          apiErr?.status === 422 &&
+          !apiErr?.isNetworkError &&
+          !apiErr?.isTimeout &&
+          /coupon|promo|minimum|expired|usage limit|not applicable|started yet|no longer active/i.test(msg);
+
+        if (appliedCoupon && isExplicitCouponRejection) {
+          setCouponError(msg);
+          void removeCartCoupon();
+        } else if (appliedCoupon) {
+          setCouponError("Unable to verify totals right now. Your coupon is preserved — please retry.");
+        }
+      })
+      .finally(() => {
+        if (active && requestId === quoteRequestIdRef.current) {
+          setIsQuoteLoading(false);
+        }
       });
 
-      setQuote(serverQuote);
-      if (appliedCoupon && !serverQuote.couponCode) {
-        setAppliedCoupon(null);
-        setCouponError("Coupon is invalid, expired, or ineligible for these items.");
-        void removeCartCoupon();
-      }
-    } catch (err: any) {
-      const msg = err?.response?.data?.message || err?.message || "Failed to update totals.";
-      setQuoteError(msg);
-      if (appliedCoupon) {
-        setCouponError(msg);
-        setAppliedCoupon(null);
-        void removeCartCoupon();
-      }
-    } finally {
-      setIsQuoteLoading(false);
-    }
-  }, [items, selectedShippingMethod, appliedCoupon, selectedAddressMode, selectedAddressId, newShippingAddress, removeCartCoupon]);
-
-  useEffect(() => {
-    fetchLiveQuote();
-  }, [fetchLiveQuote]);
+    return () => {
+      active = false;
+    };
+  }, [
+    items,
+    selectedShippingMethod,
+    appliedCoupon,
+    selectedAddressMode,
+    selectedAddressId,
+    savedAddresses,
+    newShippingAddress,
+    removeCartCoupon,
+  ]);
 
   // Handle inline sign-in (isolated form boundary prevents triggering order submission)
   const handleInlineLogin = async (e: React.FormEvent) => {
@@ -349,8 +385,9 @@ export default function CheckoutPage() {
       const res = await AuthService.login(loginEmail, loginPassword);
       login(res.user, res.token);
       toast.success("Welcome back!", `Signed in as ${res.user.name}`);
-    } catch (err: any) {
-      setLoginError(err?.message || "Invalid credentials. Please try again.");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : undefined;
+      setLoginError(msg || "Invalid credentials. Please try again.");
     } finally {
       setIsLoggingIn(false);
     }
@@ -359,11 +396,16 @@ export default function CheckoutPage() {
   // Apply Coupon code
   const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!couponInput.trim()) return;
+    if (isApplyingCoupon) return;
+    if (!couponInput.trim()) {
+      setCouponError("Please enter a promo code.");
+      return;
+    }
 
     try {
       setCouponError(null);
-      setIsQuoteLoading(true);
+      setIsApplyingCoupon(true);
+      const requestId = ++quoteRequestIdRef.current;
 
       const activeShippingAddress =
         selectedAddressMode === "saved"
@@ -377,9 +419,10 @@ export default function CheckoutPage() {
         shippingAddress: activeShippingAddress || undefined,
       });
 
-      if (serverQuote.discount > 0) {
-        const normalizedCode = couponInput.trim().toUpperCase();
-        setAppliedCoupon(normalizedCode);
+      if (requestId !== quoteRequestIdRef.current) return;
+
+      if (serverQuote.discount > 0 && serverQuote.couponCode) {
+        const normalizedCode = serverQuote.couponCode.toUpperCase();
         setCartCoupon({
           code: normalizedCode,
           discountType: "fixed",
@@ -387,23 +430,39 @@ export default function CheckoutPage() {
           description: `Coupon ${normalizedCode} applied`,
         });
         setQuote(serverQuote);
+        setCouponInput("");
         toast.success("Coupon Applied!", `Saved ${formatPrice(serverQuote.discount)}`);
       } else {
         setCouponError("This coupon does not provide a discount for the current items.");
       }
-    } catch (err: any) {
-      const msg = err?.response?.data?.message || err?.message || "Invalid coupon code.";
+    } catch (err: unknown) {
+      const apiErr = err as {
+        status?: number;
+        isNetworkError?: boolean;
+        isTimeout?: boolean;
+        response?: { data?: { message?: string } };
+        message?: string;
+      };
+      let msg = apiErr?.response?.data?.message || apiErr?.message || "Invalid coupon code.";
+      if (apiErr?.isNetworkError || apiErr?.isTimeout) {
+        msg = apiErr.message || "Unable to reach the server. Please check your connection and try again.";
+      } else if (apiErr?.status === 401 || apiErr?.status === 403) {
+        msg = apiErr.message || "Please sign in to apply this promo code.";
+      } else if (apiErr?.status && apiErr.status >= 500) {
+        msg = "Coupon service is temporarily unavailable. Please try again shortly.";
+      }
       setCouponError(msg);
       toast.error("Coupon Rejected", msg);
     } finally {
-      setIsQuoteLoading(false);
+      setIsApplyingCoupon(false);
     }
   };
 
   const handleRemoveCoupon = () => {
-    setAppliedCoupon(null);
+    quoteRequestIdRef.current++;
     setCouponInput("");
     setCouponError(null);
+    setQuote((prev) => (prev ? { ...prev, couponCode: null, discount: 0 } : null));
     void removeCartCoupon();
   };
 
@@ -451,7 +510,7 @@ export default function CheckoutPage() {
     try {
       setIsSubmitting(true);
 
-      const payload: any = {
+      const payload: CreateOrderPayload = {
         items,
         shippingMethodId: selectedShippingMethod,
         paymentMethod: {
@@ -504,7 +563,10 @@ export default function CheckoutPage() {
         return;
       }
 
-      await clearCart();
+      // Only clear frontend cart when backend confirms payment is PAID
+      if (result.payment?.status === "paid") {
+        await clearCart();
+      }
       if (typeof window !== "undefined") {
         sessionStorage.removeItem("wearday_checkout_guest_fields");
         sessionStorage.removeItem("wearday_checkout_idempotency_key");
@@ -512,10 +574,17 @@ export default function CheckoutPage() {
 
       toast.success("Order Placed Successfully!", `Order #${order.orderNumber} recorded.`);
       router.push(`/order-confirmation/${order.id}`);
-    } catch (err: any) {
-      const respData = err?.data || err?.response?.data;
-      const isAuthRequired = respData?.requires_auth || err?.requires_auth;
-      const status = err?.status || err?.response?.status;
+    } catch (err: unknown) {
+      const apiErr = err as {
+        data?: { requires_auth?: boolean; error_type?: string; errors?: Record<string, unknown>; message?: string };
+        response?: { data?: { requires_auth?: boolean; error_type?: string; errors?: Record<string, unknown>; message?: string }; status?: number };
+        requires_auth?: boolean;
+        status?: number;
+        message?: string;
+      };
+      const respData = apiErr?.data || apiErr?.response?.data;
+      const isAuthRequired = respData?.requires_auth || apiErr?.requires_auth;
+      const status = apiErr?.status || apiErr?.response?.status;
 
       if (
         isAuthRequired ||
@@ -545,7 +614,7 @@ export default function CheckoutPage() {
 
       const msg =
         respData?.message ||
-        err?.message ||
+        apiErr?.message ||
         "An unexpected error occurred during checkout. Please try again.";
       setCheckoutError(msg);
       toast.error("Checkout Failed", msg);
@@ -593,7 +662,8 @@ export default function CheckoutPage() {
   const activeShippingMethod = shippingMethods.find((s) => s.id === selectedShippingMethod);
   const displayShippingMethodName = activeShippingMethod?.name || quote?.shippingMethodName || "Standard Ground Delivery";
   const displaySubtotal = quote?.subtotal ?? items.reduce((acc, i) => acc + i.price * i.quantity, 0);
-  const displayDiscount = quote?.discount ?? 0;
+  const quoteCouponCode = quote?.couponCode ? quote.couponCode.toUpperCase() : null;
+  const displayDiscount = appliedCoupon && quote && quoteCouponCode === appliedCoupon ? quote.discount : 0;
   const displayShipping =
     quote?.shipping ??
     (displaySubtotal >= 50 && selectedShippingMethod === "standard"
@@ -1266,10 +1336,10 @@ export default function CheckoutPage() {
                 <Button
                   type="button"
                   onClick={handleApplyCoupon}
-                  disabled={!couponInput.trim() || isQuoteLoading}
+                  disabled={!couponInput.trim() || isApplyingCoupon}
                   className="px-4 py-2.5 text-xs bg-neutral-900 text-white rounded-xl font-bold cursor-pointer"
                 >
-                  Apply
+                  {isApplyingCoupon ? "Applying..." : "Apply"}
                 </Button>
               </div>
             )}
@@ -1309,7 +1379,7 @@ export default function CheckoutPage() {
             type="submit"
             form="checkout-order-form"
             isLoading={isSubmitting}
-            disabled={isSubmitting || isQuoteLoading}
+            disabled={isSubmitting || isQuoteLoading || isApplyingCoupon}
             className="w-full h-13 rounded-full text-xs font-bold uppercase tracking-wider bg-neutral-950 text-white hover:bg-neutral-800 shadow-md cursor-pointer"
           >
             Authorize & Place Order • {formatPrice(displayTotal)}

@@ -141,6 +141,10 @@ class CmsController extends Controller
             }
         }
 
+        if ($validated['section_key'] === 'outfit_builder') {
+            $content = $this->validateOutfitBuilderContent($content, $request->has('content_json'));
+        }
+
         return [
             'section_key' => $validated['section_key'],
             'title' => $validated['title'],
@@ -150,6 +154,61 @@ class CmsController extends Controller
             'is_active' => $section
                 ? $request->boolean('is_active')
                 : ($request->has('is_active') ? $request->boolean('is_active') : true),
+        ];
+    }
+
+    /**
+     * Validate outfit_builder section JSON structure and product ID references.
+     * Ensures product_ids is a non-empty list of unique existing (non-deleted) product IDs.
+     */
+    public function validateOutfitBuilderContent(?array $content, bool $contentProvided): array
+    {
+        if (!is_array($content) || !array_key_exists('product_ids', $content) || !is_array($content['product_ids'])) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'content_json' => ['Outfit Builder content must be JSON containing a "product_ids" array (e.g. {"product_ids": [1, 2, 3]}).'],
+            ]);
+        }
+
+        $rawIds = $content['product_ids'];
+        if (count($rawIds) === 0) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'content_json' => ['Outfit Builder "product_ids" must contain at least one product ID.'],
+            ]);
+        }
+
+        $normalizedIds = [];
+        foreach ($rawIds as $rawId) {
+            if (is_bool($rawId) || (!is_int($rawId) && !(is_string($rawId) && ctype_digit($rawId)))) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'content_json' => ['Every entry in "product_ids" must be a positive integer product ID.'],
+                ]);
+            }
+            $id = (int) $rawId;
+            if ($id <= 0) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'content_json' => ['Every entry in "product_ids" must be a positive integer product ID.'],
+                ]);
+            }
+            $normalizedIds[] = $id;
+        }
+
+        if (count($normalizedIds) !== count(array_unique($normalizedIds))) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'content_json' => ['Outfit Builder "product_ids" must not contain duplicate product IDs.'],
+            ]);
+        }
+
+        $existingIds = \App\Models\Product::whereIn('id', $normalizedIds)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $missingIds = array_values(array_diff($normalizedIds, $existingIds));
+        if (!empty($missingIds)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'content_json' => ['Outfit Builder references non-existent or deleted product IDs: ' . implode(', ', $missingIds) . '.'],
+            ]);
+        }
+
+        return [
+            ...$content,
+            'product_ids' => $normalizedIds,
         ];
     }
 

@@ -17,9 +17,9 @@ function SearchPageContent() {
 
   useEffect(() => {
     let isMounted = true;
-    setIsLoading(true);
 
     const timer = setTimeout(() => {
+      setIsLoading(true);
       ProductsService.getAll({ search: searchTerm || undefined })
         .then((res) => {
           if (isMounted) {

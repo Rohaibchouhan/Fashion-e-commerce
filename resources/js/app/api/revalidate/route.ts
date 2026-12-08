@@ -38,10 +38,11 @@ export async function POST(request: NextRequest) {
       tag,
       now: Date.now(),
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const errMsg = error instanceof Error ? error.message : "Revalidation failed.";
     console.error("[Revalidate API Error]", error);
     return NextResponse.json(
-      { success: false, message: error?.message || "Revalidation failed." },
+      { success: false, message: errMsg },
       { status: 500 }
     );
   }

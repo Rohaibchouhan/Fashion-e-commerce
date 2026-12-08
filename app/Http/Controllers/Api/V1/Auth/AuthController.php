@@ -4,10 +4,12 @@ namespace App\Http\Controllers\Api\V1\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\CustomerAddressRequest;
+use App\Http\Requests\Auth\CustomerAddressUpdateRequest;
 use App\Http\Requests\Auth\CustomerChangePasswordRequest;
 use App\Http\Requests\Auth\CustomerLoginRequest;
 use App\Http\Requests\Auth\CustomerProfileRequest;
 use App\Http\Requests\Auth\CustomerRegisterRequest;
+use App\Http\Resources\AddressResource;
 use App\Http\Resources\UserResource;
 use App\Models\User;
 use App\Services\AuthService;
@@ -33,14 +35,18 @@ class AuthController extends Controller
         $validated = $request->validated();
 
         $result = $this->authService->registerCustomer($validated);
+        $otpDispatched = (bool) ($result['otp_dispatched'] ?? true);
 
         return response()->json([
             'success' => true,
-            'message' => 'Registration successful! Please enter the 6-digit verification code sent to your email.',
+            'message' => $otpDispatched
+                ? 'Registration successful! Please enter the 6-digit verification code sent to your email.'
+                : 'Account created, but we could not schedule your verification email right now. Please use Resend on the activation page to request a new code.',
             'data' => [
                 'user' => new UserResource($result['user']),
                 'token' => $result['token'],
                 'requires_activation' => (bool) ($result['requires_activation'] ?? true),
+                'otp_dispatched' => $otpDispatched,
             ],
         ], 201);
     }
@@ -207,33 +213,20 @@ class AuthController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Address added successfully.',
-            'data' => $address,
+            'data' => new AddressResource($address),
         ], 201);
     }
 
-    public function updateAddress(Request $request, int $id): JsonResponse
+    public function updateAddress(CustomerAddressUpdateRequest $request, int $id): JsonResponse
     {
-        $validated = $request->validate([
-            'first_name' => 'sometimes|string|max:100',
-            'last_name' => 'sometimes|string|max:100',
-            'company' => 'nullable|string|max:100',
-            'street' => 'sometimes|string|max:255',
-            'apartment' => 'nullable|string|max:100',
-            'city' => 'sometimes|string|max:100',
-            'state' => 'sometimes|string|max:100',
-            'zip_code' => 'sometimes|string|max:20',
-            'country' => 'sometimes|string|max:100',
-            'phone' => 'nullable|string|max:30|regex:/^[0-9+\-\(\)\s\.]+$/',
-            'is_default_shipping' => 'nullable|boolean',
-            'is_default_billing' => 'nullable|boolean',
-        ]);
+        $validated = $request->validated();
 
         $address = $this->authService->updateAddress($request->user(), $id, $validated);
 
         return response()->json([
             'success' => true,
             'message' => 'Address updated successfully.',
-            'data' => $address,
+            'data' => new AddressResource($address),
         ]);
     }
 

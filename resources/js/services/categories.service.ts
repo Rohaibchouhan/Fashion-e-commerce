@@ -55,8 +55,9 @@ export class CategoriesService {
     try {
       const res = await ApiClient.get<Category>(`/categories/${encodeURIComponent(slug)}`);
       return res.data || null;
-    } catch (error: any) {
-      if (error?.status === 404) return null;
+    } catch (error: unknown) {
+      const apiErr = error as { status?: number };
+      if (apiErr?.status === 404) return null;
       console.error(`[CategoriesService.getBySlug] Error fetching category ${slug}:`, error);
       throw error;
     }

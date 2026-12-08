@@ -10,6 +10,25 @@
         &larr; Back to Contact Inquiries
     </a>
 
+    @if(session('success'))
+        <div class="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-lg text-xs">{{ session('success') }}</div>
+    @endif
+    @if(session('warning'))
+        <div class="bg-amber-50 border border-amber-200 text-amber-800 px-4 py-3 rounded-lg text-xs">{{ session('warning') }}</div>
+    @endif
+    @if(session('error'))
+        <div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-xs">{{ session('error') }}</div>
+    @endif
+    @if($errors->any())
+        <div class="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg text-xs">
+            <ul class="list-disc list-inside space-y-1">
+                @foreach($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     <div class="bg-white border border-[#E8ECEF] rounded-lg p-6 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-4 border-b border-[#F0F2F5] pb-4">
             <div>
@@ -41,8 +60,68 @@
         </div>
     </div>
 
+    <!-- Reply History -->
+    <div class="bg-white border border-[#E8ECEF] rounded-lg p-6 space-y-4">
+        <h3 class="text-sm font-bold text-[#111111]">Reply History ({{ $contact->replies->count() }})</h3>
+        @if($contact->replies->isEmpty())
+            <p class="text-xs text-[#6B7280]">No replies have been sent for this inquiry yet.</p>
+        @else
+            <div class="space-y-3">
+                @foreach($contact->replies as $reply)
+                    <div class="border border-[#E8ECEF] rounded-md p-4 bg-[#F8F9FA] space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div>
+                                <span class="font-bold text-[#111111]">{{ $reply->subject }}</span>
+                                <span class="text-[#6B7280]">&mdash; by {{ $reply->adminUser?->name ?? 'Admin' }} to {{ $reply->recipient_email }}</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase
+                                    {{ $reply->delivery_status === 'sent' ? 'bg-emerald-100 text-emerald-700' : ($reply->delivery_status === 'failed' ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700') }}">
+                                    {{ $reply->delivery_status }}
+                                </span>
+                                <span class="text-[11px] text-[#6B7280]">{{ $reply->created_at?->toDayDateTimeString() }}</span>
+                            </div>
+                        </div>
+                        <div class="text-xs text-[#111111] whitespace-pre-wrap leading-relaxed">{{ $reply->body }}</div>
+                        @if($reply->delivery_status === 'failed' && $reply->error_message)
+                            <div class="text-[11px] text-red-700">{{ $reply->error_message }}</div>
+                        @endif
+                    </div>
+                @endforeach
+            </div>
+        @endif
+    </div>
+
+    @if(auth()->user()?->hasPermission('customers.manage'))
+    <!-- Send Email Reply -->
     <div class="bg-white border border-[#E8ECEF] rounded-lg p-6">
-        <h3 class="text-sm font-bold text-[#111111] mb-4">Update Status & Internal Notes</h3>
+        <h3 class="text-sm font-bold text-[#111111] mb-1">Reply to Customer</h3>
+        <p class="text-xs text-[#6B7280] mb-4">Sends an email to <strong>{{ $contact->email }}</strong>. Internal notes are never included in customer emails.</p>
+
+        <form method="POST" action="{{ route('admin.contacts.reply', $contact) }}" class="space-y-4" x-data="{ submitting: false }" @submit="submitting = true">
+            @csrf
+            <input type="hidden" name="idempotency_key" value="{{ old('idempotency_key', (string) \Illuminate\Support\Str::uuid()) }}">
+
+            <div>
+                <label for="reply_subject" class="block text-xs font-semibold text-[#374151] mb-1">Email Subject *</label>
+                <input id="reply_subject" type="text" name="subject" value="{{ old('subject', 'Re: ' . ucwords(str_replace('_', ' ', $contact->topic))) }}" required maxlength="200" class="w-full px-3 py-2 text-xs border border-[#E8ECEF] rounded-md">
+            </div>
+
+            <div>
+                <label for="reply_body" class="block text-xs font-semibold text-[#374151] mb-1">Reply Message *</label>
+                <textarea id="reply_body" name="reply_body" rows="5" required maxlength="5000" class="w-full p-3 text-xs border border-[#E8ECEF] rounded-md" placeholder="Write your response to {{ $contact->name }}...">{{ old('reply_body') }}</textarea>
+            </div>
+
+            <button type="submit" :disabled="submitting" class="px-5 py-2 bg-[#111111] text-white text-xs font-semibold rounded-md disabled:opacity-50">
+                <span x-show="!submitting">Send Reply</span>
+                <span x-show="submitting" x-cloak>Queuing Reply...</span>
+            </button>
+        </form>
+    </div>
+
+    <!-- Status & Internal Notes -->
+    <div class="bg-white border border-[#E8ECEF] rounded-lg p-6">
+        <h3 class="text-sm font-bold text-[#111111] mb-4">Update Status &amp; Internal Notes</h3>
         <form method="POST" action="{{ route('admin.contacts.status', $contact) }}" class="space-y-4">
             @csrf
             <div>
@@ -60,5 +139,6 @@
             <button type="submit" class="px-5 py-2 bg-[#111111] text-white text-xs font-semibold rounded-md">Save Changes</button>
         </form>
     </div>
+    @endif
 </div>
 @endsection

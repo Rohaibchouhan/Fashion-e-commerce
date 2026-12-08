@@ -2,7 +2,6 @@
 
 import React, { use } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
 import { OrdersService } from "@/services/orders.service";
 import { formatDateTime } from "@/lib/utils";

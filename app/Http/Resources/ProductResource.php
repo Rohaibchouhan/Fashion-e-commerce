@@ -9,10 +9,13 @@ class ProductResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $activeVariants = $this->variants->where('is_active', true)->values();
         $colors = [];
         $sizes = [];
 
-        foreach ($this->variants as $v) {
+        foreach ($activeVariants as $v) {
+            $avail = (int) $v->available_stock;
+
             if ($v->color && !isset($colors[$v->color])) {
                 $colors[$v->color] = [
                     'name' => $v->color,
@@ -21,12 +24,17 @@ class ProductResource extends JsonResource
                 ];
             }
 
-            if ($v->size && !isset($sizes[$v->size])) {
-                $sizes[$v->size] = [
-                    'name' => $v->size,
-                    'inStock' => $v->available_stock > 0,
-                    'stockCount' => (int) $v->available_stock,
-                ];
+            if ($v->size) {
+                if (!isset($sizes[$v->size])) {
+                    $sizes[$v->size] = [
+                        'name' => $v->size,
+                        'inStock' => $avail > 0,
+                        'stockCount' => $avail,
+                    ];
+                } else {
+                    $sizes[$v->size]['inStock'] = $sizes[$v->size]['inStock'] || ($avail > 0);
+                    $sizes[$v->size]['stockCount'] += $avail;
+                }
             }
         }
 
@@ -57,7 +65,7 @@ class ProductResource extends JsonResource
             })->toArray(),
             'colors' => array_values($colors),
             'sizes' => array_values($sizes),
-            'variants' => $this->variants->map(fn ($v) => [
+            'variants' => $activeVariants->map(fn ($v) => [
                 'id' => (string) $v->id,
                 'sku' => $v->sku,
                 'color' => $v->color ?? '',
@@ -69,6 +77,7 @@ class ProductResource extends JsonResource
             ])->toArray(),
             'details' => $this->details ?? [],
             'care' => $this->care ?? [],
+            'sizeGuide' => $this->size_guide ?? null,
             'fabric' => $this->fabric ?? '',
             'fit' => $this->fit ?? '',
             'inStock' => $this->in_stock,

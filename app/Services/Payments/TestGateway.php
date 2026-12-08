@@ -90,7 +90,13 @@ class TestGateway implements PaymentGatewayInterface
             ];
         }
 
-        $secret = config('services.test_payment.webhook_secret') ?? 'whsec_test_payment_sandbox_key_998877';
+        $secret = (string) config('services.test_payment.webhook_secret', '');
+        if (empty($secret)) {
+            return [
+                'verified' => false,
+                'message' => 'Test payment webhook secret is not configured. Webhook verification is disabled.',
+            ];
+        }
 
         if (empty($signature)) {
             return [

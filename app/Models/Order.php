@@ -109,6 +109,40 @@ class Order extends Model
         }
     }
 
+    public function hasDispatchedShipment(): bool
+    {
+        if ($this->relationLoaded('shipments')) {
+            return $this->shipments->contains(function ($shipment) {
+                return $shipment->shipped_at !== null
+                    || in_array($shipment->status, Shipment::DISPATCHED_STATUSES, true);
+            });
+        }
+
+        if (! $this->exists) {
+            return false;
+        }
+
+        return $this->shipments()
+            ->where(function ($q) {
+                $q->whereNotNull('shipped_at')
+                    ->orWhereIn('status', Shipment::DISPATCHED_STATUSES);
+            })
+            ->exists();
+    }
+
+    public function isCancellable(): bool
+    {
+        if (! in_array($this->status, OrderStatus::cancellableStatuses(), true)) {
+            return false;
+        }
+
+        if ($this->fulfillment_status === FulfillmentStatus::FULFILLED) {
+            return false;
+        }
+
+        return ! $this->hasDispatchedShipment();
+    }
+
     public function customer(): BelongsTo
     {
         return $this->belongsTo(User::class, 'customer_id');

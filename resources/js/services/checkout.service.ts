@@ -153,8 +153,8 @@ export class CheckoutService {
     provider: "stripe" | "paypal";
     session_id?: string;
     token?: string;
-  }): Promise<{ order: Order; payment: any }> {
-    const res = await apiClient.post<{ order: Order; payment: any }>(
+  }): Promise<{ order: Order; payment: CheckoutPaymentResult | null }> {
+    const res = await apiClient.post<{ order: Order; payment: CheckoutPaymentResult | null }>(
       "/payments/verify-return",
       payload
     );
@@ -224,7 +224,7 @@ export class CheckoutService {
         ? crypto.randomUUID()
         : `idemp-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`);
 
-    const formattedPayload: Record<string, any> = {
+    const formattedPayload: Record<string, unknown> = {
       idempotency_key: idempotencyKey,
       items: payload.items.map((item) => ({
         productId: item.productId,
@@ -261,7 +261,7 @@ export class CheckoutService {
         postal_code: payload.shippingAddress.zipCode,
         country: payload.shippingAddress.country || "United States",
         phone: payload.shippingAddress.phone || "",
-        email: (payload.shippingAddress as any).email || payload.autoRegister?.email || "",
+        email: (payload.shippingAddress as { email?: string }).email || payload.autoRegister?.email || "",
       };
     }
 
@@ -301,7 +301,7 @@ export class CheckoutService {
         payment?: CheckoutPaymentResult | null;
         token?: string;
         confirmation_token?: string | null;
-        user?: any;
+        user?: Parameters<ReturnType<typeof useAuthStore.getState>["setAuth"]>[0];
       }>(
         "/checkout/process",
         formattedPayload,
@@ -337,8 +337,9 @@ export class CheckoutService {
           payment: res.data.payment ?? null,
         };
       }
-    } catch (err: any) {
-      console.warn("Backend checkout API error:", err?.message || err);
+    } catch (err: unknown) {
+      const apiErr = err as { message?: string };
+      console.warn("Backend checkout API error:", apiErr?.message || err);
       throw err;
     }
 

@@ -3,7 +3,6 @@
 import React, { useState } from "react";
 import Image from "next/image";
 import { Modal } from "@/components/ui/modal";
-import { Product } from "@/types/product";
 import { ReviewsService, SubmitReviewPayload } from "@/services/reviews.service";
 import { Star, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -14,7 +13,6 @@ export interface ReviewModalProduct {
   name: string;
   images?: string[];
   image?: string;
-  [key: string]: any;
 }
 
 export interface ReviewModalProps {
@@ -114,13 +112,14 @@ export const ReviewModal: React.FC<ReviewModalProps> = ({
       } else {
         setErrorMessage(res.message || "Failed to submit review. Please try again.");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const apiErr = err as { errors?: { title?: string[]; comment?: string[]; rating?: string[] }; message?: string };
       console.error("[ReviewModal.handleSubmit] Error submitting review:", err);
       const msg =
-        err?.errors?.title?.[0] ||
-        err?.errors?.comment?.[0] ||
-        err?.errors?.rating?.[0] ||
-        err?.message ||
+        apiErr?.errors?.title?.[0] ||
+        apiErr?.errors?.comment?.[0] ||
+        apiErr?.errors?.rating?.[0] ||
+        apiErr?.message ||
         "An unexpected error occurred while submitting your review.";
       setErrorMessage(msg);
     } finally {

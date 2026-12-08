@@ -21,6 +21,7 @@ interface CartStore {
   removeItem: (id: string) => Promise<void>;
   updateQuantity: (id: string, quantity: number) => Promise<void>;
   clearCart: () => Promise<void>;
+  resetLocalCart: () => void;
   applyCoupon: (coupon: Coupon) => void;
   removeCoupon: () => Promise<void>;
   setOrderNotes: (notes: string) => void;
@@ -47,6 +48,7 @@ interface ItemUpdateQueue {
 }
 
 const itemQueues = new Map<string, ItemUpdateQueue>();
+let latestSyncSeq = 0;
 
 export const useCartStore = create<CartStore>()(
   persist(
@@ -58,8 +60,10 @@ export const useCartStore = create<CartStore>()(
       isLoading: false,
 
       syncCart: async () => {
+        const seq = ++latestSyncSeq;
         try {
           const backendCart = await CartService.getCart();
+          if (seq !== latestSyncSeq) return;
           if (backendCart) {
             get().applyBackendCart(backendCart);
           }
@@ -104,7 +108,7 @@ export const useCartStore = create<CartStore>()(
           coupon: backendCart.couponCode
             ? {
                 code: backendCart.couponCode,
-                discountType: "percentage",
+                discountType: "fixed",
                 value: backendCart.discount,
                 description: `Coupon ${backendCart.couponCode} applied`,
               }
@@ -146,7 +150,7 @@ export const useCartStore = create<CartStore>()(
             color: newItem.selectedColor,
           });
           if (backendCart) {
-            (get() as any).applyBackendCart(backendCart);
+            get().applyBackendCart(backendCart);
           }
         } catch (err) {
           // Roll back optimistic local state if backend rejects (e.g. out of stock / network error)
@@ -238,7 +242,7 @@ export const useCartStore = create<CartStore>()(
               if (!queue.removed && queue.version === reqVersion && backendCart) {
                 get().applyBackendCart(backendCart);
               }
-            } catch (err: any) {
+            } catch (err: unknown) {
               console.warn(`[useCartStore.updateQuantity] Backend error updating item ${id}:`, err);
               // On error (e.g. stock exceeded), restore authoritative server state
               try {
@@ -277,6 +281,26 @@ export const useCartStore = create<CartStore>()(
         }
       },
 
+      resetLocalCart: () => {
+        latestSyncSeq++;
+        itemQueues.forEach((q) => {
+          q.removed = true;
+          q.version++;
+        });
+        itemQueues.clear();
+        set({
+          items: [],
+          isOpen: false,
+          coupon: null,
+          orderNotes: "",
+          serverSubtotal: undefined,
+          serverDiscount: undefined,
+          serverShipping: undefined,
+          serverTax: undefined,
+          serverTotal: undefined,
+        });
+      },
+
       applyCoupon: (coupon: Coupon) => set({ coupon }),
 
       removeCoupon: async () => {
@@ -307,7 +331,7 @@ export const useCartStore = create<CartStore>()(
 
       getDiscount: () => {
         const state = get();
-        if (state.serverDiscount !== undefined && state.serverDiscount > 0) {
+        if (state.serverDiscount !== undefined) {
           return state.serverDiscount;
         }
         const subtotal = state.getSubtotal();
@@ -356,7 +380,7 @@ export const useCartStore = create<CartStore>()(
       getItemCount: () => {
         return get().items.reduce((count, item) => count + item.quantity, 0);
       },
-    } as any),
+    }),
     {
       name: "wearday_cart_storage",
       storage: createJSONStorage(() => localStorage),

@@ -204,11 +204,26 @@ class OrderController extends Controller
 
     public function cancel(Request $request, string $orderNumber): JsonResponse
     {
-        $request->validate(['reason' => 'required|string|max:500']);
+        $validated = $request->validate(['reason' => 'required|string|max:500']);
+        $reason = trim((string) $validated['reason']);
+        if ($reason === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Cancellation reason is required.',
+            ], 422);
+        }
 
         try {
             $order = $this->orderService->getOrderForCustomer($request->user(), $orderNumber);
-            $cancelledOrder = $this->orderService->cancelOrder($order, $request->reason, $request->user());
+        } catch (Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 404);
+        }
+
+        try {
+            $cancelledOrder = $this->orderService->cancelOrder($order, $reason, $request->user());
 
             return response()->json([
                 'success' => true,

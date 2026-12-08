@@ -8,11 +8,9 @@ import {
   CheckCircle2,
   Trash2,
   ThumbsUp,
-  Flag,
   ChevronLeft,
   ChevronRight,
   X,
-  MessageCircleQuestion,
   Loader2,
   Check,
 } from "lucide-react";
@@ -200,7 +198,6 @@ const REFERENCE_REVIEWS: ReviewItem[] = [
 export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
   product,
   userReview,
-  userEligibility,
   activeTab,
   onTabChange,
   onWriteReview,
@@ -242,6 +239,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
               .slice(0, 2)
           : "CU";
 
+        const revExtra = r as { adminReply?: string; images?: string[] };
         list.push({
           id: String(r.id),
           author: r.author || "Customer",
@@ -253,16 +251,16 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
           title: r.title || "Customer Review",
           comment: r.comment || "",
           tags: ["Fit: True to Size"],
-          adminReply: (r as any).adminReply
+          adminReply: revExtra.adminReply
             ? {
                 team: "WearDay Atelier Team",
                 date: "Verified Store Response",
-                message: (r as any).adminReply,
+                message: revExtra.adminReply,
               }
             : null,
           helpfulCount: 5,
           isOwnReview: userReview ? String(r.id) === String(userReview.id) : false,
-          hasPhotos: Boolean((r as any).images && (r as any).images.length > 0),
+          hasPhotos: Boolean(revExtra.images && revExtra.images.length > 0),
         });
       });
     }
@@ -340,9 +338,10 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
       } else {
         toast.error(res.message || "Failed to delete review.");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const apiErr = err as { message?: string };
       console.error("[ProductReviewsSection] Error deleting review:", err);
-      toast.error(err?.message || "Failed to delete review. Please try again.");
+      toast.error(apiErr?.message || "Failed to delete review. Please try again.");
     } finally {
       setIsDeletingReview(false);
     }
@@ -798,7 +797,7 @@ export const ProductReviewsSection: React.FC<ProductReviewsSectionProps> = ({
                 {/* Sort Dropdown */}
                 <select
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as any)}
+                  onChange={(e) => setSortBy(e.target.value as "recent" | "highest" | "lowest" | "photos")}
                   className="text-xs border border-neutral-200 rounded-lg px-3 py-1.5 bg-white text-neutral-700 font-semibold focus:outline-none cursor-pointer"
                 >
                   <option value="recent">Most Recent</option>

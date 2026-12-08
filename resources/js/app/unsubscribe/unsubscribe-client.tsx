@@ -11,17 +11,19 @@ export function UnsubscribeClient() {
   const searchParams = useSearchParams();
   const token = searchParams.get("token")?.trim() ?? "";
 
-  const [state, setState] = useState<UnsubscribeState>("loading");
-  const [message, setMessage] = useState<string>("Processing your unsubscribe request...");
+  const isValidToken = Boolean(token && /^[a-f0-9]{64}$/i.test(token));
+
+  const [state, setState] = useState<UnsubscribeState>(isValidToken ? "loading" : "error");
+  const [message, setMessage] = useState<string>(
+    isValidToken ? "Processing your unsubscribe request..." : "Invalid or missing unsubscribe token."
+  );
 
   useEffect(() => {
-    let active = true;
-
-    if (!token || !/^[a-f0-9]{64}$/i.test(token)) {
-      setState("error");
-      setMessage("Invalid or missing unsubscribe token.");
+    if (!isValidToken) {
       return;
     }
+
+    let active = true;
 
     NewsletterService.unsubscribe(token)
       .then((res) => {
@@ -42,7 +44,7 @@ export function UnsubscribeClient() {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, isValidToken]);
 
   return (
     <div className="min-h-[60vh] flex items-center justify-center px-4 py-16">

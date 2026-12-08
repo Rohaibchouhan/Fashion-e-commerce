@@ -216,27 +216,3 @@ export const SHIPPING_METHODS = [
   },
 ];
 
-export const VALID_COUPONS = [
-  {
-    code: "WEARDAY15",
-    discountType: "percentage" as const,
-    value: 15,
-    minOrderAmount: 40,
-    description: "15% off orders over $40",
-  },
-  {
-    code: "WELCOME10",
-    discountType: "percentage" as const,
-    value: 10,
-    minOrderAmount: 0,
-    description: "10% off your first order",
-  },
-  {
-    code: "SAVE20",
-    discountType: "fixed" as const,
-    value: 20,
-    minOrderAmount: 100,
-    description: "$20 off orders above $100",
-  },
-];
-

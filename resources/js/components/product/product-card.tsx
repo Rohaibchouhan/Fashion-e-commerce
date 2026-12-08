@@ -19,12 +19,14 @@ interface ProductCardProps {
 
 export const ProductCard: React.FC<ProductCardProps> = ({ product, className }) => {
   const [selectedColorIdx, setSelectedColorIdx] = useState(0);
+  const [isQuickAdding, setIsQuickAdding] = useState(false);
   const { toggleItem, hasItem } = useWishlistStore();
-  const { addItem } = useCartStore();
+  const { addItem, openCart } = useCartStore();
   const { openQuickView } = useUIStore();
 
   const isWishlisted = hasItem(product.id);
-  const activeColor = product.colors[selectedColorIdx] || product.colors[0];
+  const safeImages = Array.isArray(product.images) ? product.images.filter(Boolean) : [];
+  const activeColor = product.colors?.[selectedColorIdx] || product.colors?.[0];
 
   const handleWishlistToggle = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -37,26 +39,69 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className }) 
     }
   };
 
-  const handleQuickAdd = (e: React.MouseEvent) => {
+  const handleQuickAdd = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
 
-    const defaultSize = product.sizes.find((s) => s.inStock)?.name || product.sizes[0].name;
+    if (isQuickAdding) return;
 
-    addItem({
-      productId: product.id,
-      slug: product.slug,
-      name: product.name,
-      price: product.price,
-      originalPrice: product.compareAtPrice,
-      image: product.images[0],
-      selectedColor: activeColor?.name || "Standard",
-      selectedSize: defaultSize,
-      quantity: 1,
-      maxStock: 20,
-    });
+    const variants = Array.isArray(product.variants) ? product.variants : [];
+    if (variants.length > 0) {
+      const colorVariants = activeColor
+        ? variants.filter(
+            (v) => !v.color || v.color.toLowerCase() === activeColor.name.toLowerCase()
+          )
+        : variants;
+      const inStockVariants = colorVariants.filter((v) => Number(v.stock) > 0);
 
-    toast.success("Added to Bag", `${product.name} (${defaultSize}) added to your bag.`);
+      if (inStockVariants.length === 0) {
+        toast.error("Out of Stock", "Selected option is currently out of stock.");
+        return;
+      }
+
+      // If multiple sizes/variants exist, do not guess — open Quick View for explicit selection
+      if (inStockVariants.length > 1) {
+        openQuickView(product);
+        return;
+      }
+
+      const chosen = inStockVariants[0];
+      setIsQuickAdding(true);
+      try {
+        await addItem({
+          productId: String(product.id),
+          variantId: String(chosen.id),
+          sku: chosen.sku,
+          slug: product.slug,
+          name: product.name,
+          price: Number(chosen.price),
+          originalPrice: chosen.compareAtPrice ? Number(chosen.compareAtPrice) : undefined,
+          image: chosen.image || safeImages[0] || "/assets/images/placeholder.jpg",
+          selectedColor: chosen.color || activeColor?.name || "Standard",
+          selectedSize: chosen.size || "One Size",
+          quantity: 1,
+          maxStock: Number(chosen.stock),
+        });
+        toast.success(
+          "Added to Bag",
+          chosen.size ? `${product.name} (${chosen.size}) added to your bag.` : `${product.name} added to your bag.`
+        );
+        openCart();
+      } catch (err: unknown) {
+        const msg = (err as { message?: string })?.message || "Unable to add item to your bag.";
+        toast.error("Could Not Add to Bag", msg);
+      } finally {
+        setIsQuickAdding(false);
+      }
+      return;
+    }
+
+    if (!product.inStock) {
+      toast.error("Out of Stock", "This product is currently unavailable.");
+      return;
+    }
+
+    openQuickView(product);
   };
 
   const discountPercent =
@@ -70,7 +115,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className }) 
       <div className="relative aspect-3/4 w-full overflow-hidden rounded-2xl bg-neutral-100 border border-neutral-200/60 transition-all duration-300 group-hover:shadow-md">
         <Link href={`/products/${product.slug}`} className="block w-full h-full relative">
           <Image
-            src={product.images[0]}
+            src={safeImages[0] || "/assets/images/placeholder.jpg"}
             alt={product.name}
             fill
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
@@ -109,10 +154,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, className }) 
         {/* Hover Action Bar */}
         <div className="absolute bottom-3 left-3 right-3 hidden sm:flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-10">
           <button
-            onClick={handleQuickAdd}
-            className="flex-1 h-9 rounded-full bg-white/95 backdrop-blur-xs text-neutral-900 text-xs font-semibold hover:bg-neutral-900 hover:text-white transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer active:scale-98"
+            onClick={(e) => void handleQuickAdd(e)}
+            disabled={isQuickAdding}
+            className="flex-1 h-9 rounded-full bg-white/95 backdrop-blur-xs text-neutral-900 text-xs font-semibold hover:bg-neutral-900 hover:text-white transition-all shadow-md flex items-center justify-center gap-1.5 cursor-pointer active:scale-98 disabled:opacity-50"
           >
-            <ShoppingBag className="w-3.5 h-3.5" /> Quick Add
+            <ShoppingBag className="w-3.5 h-3.5" /> {isQuickAdding ? "Adding..." : "Quick Add"}
           </button>
           <button
             onClick={(e) => {

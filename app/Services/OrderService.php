@@ -9,6 +9,7 @@ use App\Events\OrderStatusUpdatedEvent;
 use App\Models\Order;
 use App\Models\Refund;
 use App\Models\RefundTransaction;
+use App\Models\Shipment;
 use App\Models\User;
 use App\Services\PaymentService;
 use Exception;
@@ -31,7 +32,7 @@ class OrderService
     public function getCustomerOrders(User $user, ?string $statusFilter = null): LengthAwarePaginator
     {
         $query = Order::where('customer_id', $user->id)
-            ->with(['items.product', 'items.variant', 'statusHistories', 'payments', 'reviews'])
+            ->with(['items.product', 'items.variant', 'statusHistories', 'payments', 'reviews', 'shipments'])
             ->latest();
 
         if ($statusFilter && $statusFilter !== 'all') {
@@ -43,7 +44,7 @@ class OrderService
 
     public function getOrderForCustomer(User $user, string $orderIdentifier): Order
     {
-        $order = Order::with(['items.product.images', 'items.variant', 'statusHistories.updatedBy', 'payments', 'returns', 'reviews'])
+        $order = Order::with(['items.product.images', 'items.variant', 'statusHistories.updatedBy', 'payments', 'returns', 'reviews', 'shipments'])
             ->where('customer_id', $user->id)
             ->where(function (Builder $q) use ($orderIdentifier) {
                 $q->where('order_number', $orderIdentifier)
@@ -264,9 +265,32 @@ class OrderService
                 return $orderLocked->fresh(['items', 'statusHistories', 'payments', 'refunds']);
             }
 
-            if (in_array($orderLocked->status, [OrderStatus::DISPATCHED, OrderStatus::IN_TRANSIT, OrderStatus::OUT_FOR_DELIVERY, OrderStatus::DELIVERED])) {
+            if ($orderLocked->status === OrderStatus::PAYMENT_RECEIVED_STOCK_UNAVAILABLE) {
+                throw new Exception("This order is awaiting manual resolution for unavailable stock and cannot be cancelled online. Please contact support.");
+            }
+
+            if (! in_array($orderLocked->status, OrderStatus::cancellableStatuses(), true)) {
                 throw new Exception("Order cannot be cancelled because it has already been dispatched. Please initiate a return instead.");
             }
+
+            if ($orderLocked->fulfillment_status === FulfillmentStatus::FULFILLED) {
+                throw new Exception("Order cannot be cancelled because it has already been fulfilled. Please initiate a return instead.");
+            }
+
+            if ($orderLocked->shipments()
+                ->where(function ($q) {
+                    $q->whereNotNull('shipped_at')
+                        ->orWhereIn('status', Shipment::DISPATCHED_STATUSES);
+                })
+                ->exists()) {
+                throw new Exception("Order cannot be cancelled because a shipment has already been dispatched. Please initiate a return instead.");
+            }
+
+            $cleanReason = trim($reason);
+            if ($cleanReason === '') {
+                throw new InvalidArgumentException("Cancellation reason is required.");
+            }
+            $reason = $cleanReason;
 
             // Lock payment record if present
             $payment = \App\Models\Payment::where('order_id', $orderLocked->id)->lockForUpdate()->latest()->first();

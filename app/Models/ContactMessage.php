@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ContactMessage extends Model
 {
@@ -29,5 +30,10 @@ class ContactMessage extends Model
     public function resolvedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'resolved_by');
+    }
+
+    public function replies(): HasMany
+    {
+        return $this->hasMany(ContactReply::class, 'contact_message_id')->orderBy('created_at', 'asc');
     }
 }

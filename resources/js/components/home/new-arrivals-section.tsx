@@ -21,7 +21,6 @@ export const NewArrivalsSection: React.FC = () => {
 
   useEffect(() => {
     let isMounted = true;
-    setIsLoading(true);
 
     ProductsService.getNewArrivals(activeGender)
       .then((items) => {
@@ -58,7 +57,12 @@ export const NewArrivalsSection: React.FC = () => {
                 return (
                   <button
                     key={tab.id}
-                    onClick={() => setActiveGender(tab.id)}
+                    onClick={() => {
+                  if (tab.id !== activeGender) {
+                    setIsLoading(true);
+                    setActiveGender(tab.id);
+                  }
+                }}
                     className={`pb-2 px-3 text-xs font-bold transition-all relative cursor-pointer ${
                       isActive ? "text-neutral-900" : "text-neutral-400 hover:text-neutral-700"
                     }`}

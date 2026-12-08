@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { AuthService } from "@/services/auth.service";
-import { Lock, CheckCircle2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { APP_CONFIG } from "@/constants";
 
 function ResetPasswordContent() {
@@ -37,8 +37,9 @@ function ResetPasswordContent() {
       await AuthService.resetPassword(token, password, email, confirmPassword);
       setSuccess(true);
       toast.success("Password Updated", "You can now log in with your new password.");
-    } catch (err: any) {
-      toast.error("Reset Failed", err.message || "Failed to update password.");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : undefined;
+      toast.error("Reset Failed", msg || "Failed to update password.");
     } finally {
       setIsLoading(false);
     }

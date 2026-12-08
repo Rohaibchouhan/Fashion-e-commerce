@@ -16,7 +16,7 @@ export class NotificationsService {
       per_page: perPage,
     });
 
-    const meta = (res.meta as Record<string, any> | undefined) || {};
+    const meta = (res.meta as Record<string, unknown> | undefined) || {};
     const list = Array.isArray(res.data) ? res.data : [];
 
     return {
@@ -36,15 +36,17 @@ export class NotificationsService {
     if (typeof res.data?.unread_count === "number") {
       return res.data.unread_count;
     }
-    if (typeof (res as any).unread_count === "number") {
-      return (res as any).unread_count;
+    const raw = res as unknown as { unread_count?: number };
+    if (typeof raw.unread_count === "number") {
+      return raw.unread_count;
     }
     return 0;
   }
 
   static async markAsRead(id: string): Promise<number | null> {
     const res = await apiClient.post<{ unread_count?: number }>(`/notifications/${encodeURIComponent(id)}/read`);
-    return typeof (res as any).unread_count === "number" ? (res as any).unread_count : null;
+    const raw = res as unknown as { unread_count?: number };
+    return typeof raw.unread_count === "number" ? raw.unread_count : null;
   }
 
   static async markAllAsRead(): Promise<void> {

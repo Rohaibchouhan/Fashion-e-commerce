@@ -6,10 +6,9 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { OrdersService } from "@/services/orders.service";
 import { Order } from "@/types/order";
-import { formatPrice, formatDate } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
 import { ORDER_STATUS_DETAILS } from "@/constants";
-import { Search, Package, Truck, CheckCircle2, Clock, AlertCircle } from "lucide-react";
-import Link from "next/link";
+import { Search, CheckCircle2, AlertCircle } from "lucide-react";
 import Image from "next/image";
 
 export default function OrderTrackingPage() {
@@ -41,12 +40,13 @@ export default function OrderTrackingPage() {
       if (!result) {
         setErrorMessage(`No shipment found matching order "${orderQuery}" and the provided credentials.`);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       setOrder(null);
+      const apiErr = err as { data?: { message?: string }; response?: { data?: { message?: string } }; message?: string };
       const msg =
-        err?.data?.message ||
-        err?.response?.data?.message ||
-        err?.message ||
+        apiErr?.data?.message ||
+        apiErr?.response?.data?.message ||
+        apiErr?.message ||
         `No shipment found matching order "${orderQuery}".`;
       setErrorMessage(msg);
     } finally {

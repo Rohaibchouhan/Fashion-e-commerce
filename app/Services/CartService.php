@@ -74,11 +74,15 @@ class CartService
                 throw new Exception("Selected size/color combination has only {$availableStock} units in stock.");
             }
         } else {
-            $unitPrice = (float) $product->effective_price;
-            $availableStock = (int) $product->variants->sum('stock');
-            if ($availableStock < $quantity && $product->variants()->count() > 0) {
-                throw new Exception("Product has only {$availableStock} units in stock.");
+            if ($product->variants()->where('is_active', true)->exists()) {
+                throw new Exception("Please select an available size and color option for '{$product->name}'.");
             }
+
+            if ($product->variants()->exists()) {
+                throw new Exception("No active options are currently available for '{$product->name}'.");
+            }
+
+            $unitPrice = (float) $product->effective_price;
         }
 
         $existingItem = $cart->items()
@@ -88,9 +92,11 @@ class CartService
 
         if ($existingItem) {
             $newQuantity = $existingItem->quantity + $quantity;
-            $availableStock = $variant ? $variant->available_stock : (int) $product->variants->sum('stock');
-            if ($availableStock < $newQuantity) {
-                throw new Exception("Cannot add more units. Only {$availableStock} in stock.");
+            if ($variant) {
+                $availableStock = $variant->available_stock;
+                if ($availableStock < $newQuantity) {
+                    throw new Exception("Cannot add more units. Only {$availableStock} in stock.");
+                }
             }
             $existingItem->update([
                 'quantity' => $newQuantity,
@@ -239,24 +245,67 @@ class CartService
 
     private function mergeCarts(Cart $source, Cart $target): void
     {
-        foreach ($source->items as $srcItem) {
-            $destItem = $target->items()
-                ->where('product_id', $srcItem->product_id)
-                ->where('variant_id', $srcItem->variant_id)
+        \Illuminate\Support\Facades\DB::transaction(function () use ($source, $target) {
+            // Lock both carts in consistent order and re-verify source still exists unmerged
+            $lockedSource = Cart::with(['items.product', 'items.variant.inventory'])
+                ->where('id', $source->id)
+                ->whereNull('user_id')
+                ->lockForUpdate()
                 ->first();
 
-            if ($destItem) {
-                $destItem->increment('quantity', $srcItem->quantity);
-            } else {
-                $srcItem->update(['cart_id' => $target->id]);
+            if (!$lockedSource) {
+                return;
             }
-        }
 
-        if ($source->coupon_code && !$target->coupon_code) {
-            $target->coupon_code = $source->coupon_code;
-        }
+            $lockedTarget = Cart::where('id', $target->id)->lockForUpdate()->first();
+            if (!$lockedTarget) {
+                return;
+            }
 
-        $source->delete();
+            foreach ($lockedSource->items as $srcItem) {
+                $product = $srcItem->product;
+                $variant = $srcItem->variant;
+
+                if (!$product || !$product->is_active) {
+                    continue;
+                }
+
+                if ($variant && (!$variant->is_active || $variant->available_stock <= 0)) {
+                    continue;
+                }
+
+                $destItem = $lockedTarget->items()
+                    ->where('product_id', $srcItem->product_id)
+                    ->where('variant_id', $srcItem->variant_id)
+                    ->first();
+
+                if ($destItem) {
+                    $combinedQty = $destItem->quantity + $srcItem->quantity;
+                    if ($variant) {
+                        $combinedQty = min($combinedQty, $variant->available_stock);
+                    }
+                    $destItem->update([
+                        'quantity' => max(1, $combinedQty),
+                    ]);
+                } else {
+                    $qty = $srcItem->quantity;
+                    if ($variant) {
+                        $qty = min($qty, $variant->available_stock);
+                    }
+                    $srcItem->update([
+                        'cart_id' => $lockedTarget->id,
+                        'quantity' => max(1, $qty),
+                    ]);
+                }
+            }
+
+            if ($lockedSource->coupon_code && !$lockedTarget->coupon_code) {
+                $lockedTarget->coupon_code = $lockedSource->coupon_code;
+                $lockedTarget->save();
+            }
+
+            $lockedSource->delete();
+        });
     }
 }
 

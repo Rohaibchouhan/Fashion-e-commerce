@@ -50,7 +50,7 @@ return [
 
     'test_payment' => [
         'enabled' => env('TEST_PAYMENT_ENABLED', false),
-        'webhook_secret' => env('TEST_PAYMENT_WEBHOOK_SECRET', 'whsec_test_payment_sandbox_key_998877'),
+        'webhook_secret' => env('TEST_PAYMENT_WEBHOOK_SECRET'),
     ],
 
     'revalidation' => [

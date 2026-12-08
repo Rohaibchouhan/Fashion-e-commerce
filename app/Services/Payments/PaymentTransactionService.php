@@ -6,11 +6,13 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Events\PaymentOutcomeEvent;
 use App\Models\ActivityLog;
+use App\Models\Cart;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\PaymentStatusHistory;
 use App\Models\PaymentTransaction;
 use App\Models\User;
+use App\Services\CartService;
 use App\Services\InventoryService;
 use Exception;
 use Illuminate\Support\Facades\DB;
@@ -272,6 +274,9 @@ class PaymentTransactionService
                 'status' => $newOrderStatus,
             ]);
 
+            // Clear customer/guest cart once payment transitions to PAID (duplicate callbacks exit early at L238).
+            $this->clearOrderCart($orderLocked);
+
             PaymentTransaction::create([
                 'payment_id' => $paymentLocked->id,
                 'provider' => $paymentLocked->provider ?? $paymentLocked->payment_method,
@@ -416,6 +421,8 @@ class PaymentTransactionService
                     'payment_status' => PaymentStatus::PAID,
                 ]);
 
+                $this->clearOrderCart($orderLocked);
+
                 PaymentTransaction::create([
                     'payment_id' => $paymentLocked->id,
                     'provider' => 'cod',
@@ -553,5 +560,25 @@ class PaymentTransactionService
         }
 
         return $out;
+    }
+
+    /**
+     * Clear the cart scoped to the order's customer or guest session once payment is confirmed PAID.
+     */
+    public function clearOrderCart(Order $order): void
+    {
+        $cartService = app(CartService::class);
+        if ($order->customer_id) {
+            $userCart = Cart::where('user_id', $order->customer_id)->first();
+            if ($userCart) {
+                $cartService->clearCart($userCart);
+            }
+        }
+        if ($order->guest_session_id) {
+            $guestCart = Cart::where('session_id', $order->guest_session_id)->whereNull('user_id')->first();
+            if ($guestCart) {
+                $cartService->clearCart($guestCart);
+            }
+        }
     }
 }

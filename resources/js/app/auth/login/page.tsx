@@ -7,8 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useAuthStore } from "@/stores/auth-store";
+import { useCartStore } from "@/stores/cart-store";
 import { AuthService } from "@/services/auth.service";
-import { Lock, ArrowRight, UserCheck } from "lucide-react";
 import { APP_CONFIG } from "@/constants";
 
 function LoginForm() {
@@ -51,19 +51,21 @@ function LoginForm() {
       setIsLoading(true);
       const res = await AuthService.login(email, password);
       setAuth(res.user, res.token);
+      void useCartStore.getState().syncCart();
       toast.success("Welcome Back", `Signed in as ${res.user.name}.`);
       router.push(redirectUrl);
-    } catch (err: any) {
-      if (err.errors) {
+    } catch (err: unknown) {
+      const apiErr = err as { errors?: Record<string, string[]>; message?: string };
+      if (apiErr?.errors) {
         const mappedErrors: Record<string, string> = {};
-        Object.entries(err.errors).forEach(([field, messages]) => {
+        Object.entries(apiErr.errors).forEach(([field, messages]) => {
           if (Array.isArray(messages) && messages.length > 0) {
             mappedErrors[field] = messages[0];
           }
         });
         setFieldErrors(mappedErrors);
       }
-      toast.error("Sign In Failed", err.message || "Invalid email or password credentials.");
+      toast.error("Sign In Failed", apiErr?.message || "Invalid email or password credentials.");
     } finally {
       setIsLoading(false);
     }

@@ -1,6 +1,5 @@
 import { ApiClient } from "./api-client";
 import { BackendCart, Coupon } from "@/types/cart";
-import { VALID_COUPONS } from "@/constants";
 
 export class CartService {
   /**
@@ -63,46 +62,29 @@ export class CartService {
   }
 
   /**
-   * Apply coupon code.
+   * Apply coupon code via backend API only (no offline/static fallback).
    */
   public static async applyCoupon(code: string): Promise<{ coupon: Coupon; cart: BackendCart }> {
-    try {
-      const res = await ApiClient.post<BackendCart>("/cart/coupon", { code });
-      const cart = res.data;
-      return {
-        coupon: {
-          code: cart.couponCode || code.toUpperCase(),
-          discountType: "percentage",
-          value: cart.discount,
-          description: res.message || `Promo code applied successfully.`,
-        },
-        cart,
-      };
-    } catch (error: any) {
-      // If backend responded with an authoritative validation error, propagate it directly
-      if (!error?.isNetworkError && error?.status && error?.status < 500) {
-        throw new Error(error?.message || "Invalid coupon code.");
-      }
-
-      // Offline fallback check against static coupons ONLY if API is unreachable
-      const staticFound = VALID_COUPONS.find((c) => c.code.toUpperCase() === code.toUpperCase().trim());
-      if (staticFound) {
-        const currentCart = (await this.getCart()) as BackendCart;
-        const currentSubtotal = currentCart?.subtotal || 0;
-        if (staticFound.minOrderAmount && currentSubtotal < staticFound.minOrderAmount) {
-          throw new Error(
-            `Coupon '${staticFound.code}' requires a minimum cart subtotal of $${staticFound.minOrderAmount.toFixed(
-              2
-            )} (current subtotal is $${currentSubtotal.toFixed(2)}).`
-          );
-        }
-        return {
-          coupon: staticFound,
-          cart: currentCart,
-        };
-      }
-      throw new Error(error?.message || "Invalid coupon code.");
+    const trimmed = code.trim();
+    if (!trimmed) {
+      throw new Error("Please enter a promo code.");
     }
+
+    const res = await ApiClient.post<BackendCart>("/cart/coupon", { code: trimmed });
+    const cart = res.data;
+    if (!cart) {
+      throw new Error("Invalid response received from coupon service.");
+    }
+
+    return {
+      coupon: {
+        code: cart.couponCode || trimmed.toUpperCase(),
+        discountType: "fixed",
+        value: cart.discount,
+        description: res.message || `Promo code applied successfully.`,
+      },
+      cart,
+    };
   }
 
   /**

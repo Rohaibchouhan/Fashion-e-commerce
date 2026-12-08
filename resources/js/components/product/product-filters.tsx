@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { SlidersHorizontal, X, RotateCcw } from "lucide-react";
+import { SlidersHorizontal, RotateCcw } from "lucide-react";
 import { CategoriesService, Category } from "@/services/categories.service";
 import { Drawer } from "@/components/ui/drawer";
 
@@ -19,6 +19,7 @@ interface ProductFiltersProps {
   onChange: (updated: Partial<FilterState>) => void;
   onReset: () => void;
   totalCount: number;
+  hasSearch?: boolean;
   categories?: Category[];
 }
 
@@ -27,14 +28,15 @@ export const ProductFilters: React.FC<ProductFiltersProps> = ({
   onChange,
   onReset,
   totalCount,
+  hasSearch = false,
   categories: initialCategories,
 }) => {
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
-  const [categoriesList, setCategoriesList] = useState<Category[]>(initialCategories || []);
+  const [fetchedCategories, setFetchedCategories] = useState<Category[]>([]);
+  const categoriesList = initialCategories && initialCategories.length > 0 ? initialCategories : fetchedCategories;
 
   useEffect(() => {
     if (initialCategories && initialCategories.length > 0) {
-      setCategoriesList(initialCategories);
       return;
     }
 
@@ -43,7 +45,7 @@ export const ProductFilters: React.FC<ProductFiltersProps> = ({
       gender: filters.gender !== "all" ? filters.gender : undefined,
     })
       .then((cats) => {
-        if (isMounted) setCategoriesList(cats);
+        if (isMounted) setFetchedCategories(cats);
       })
       .catch((err) => {
         console.error("Failed to load categories for filters:", err);
@@ -63,6 +65,7 @@ export const ProductFilters: React.FC<ProductFiltersProps> = ({
   ];
 
   const hasActiveFilters =
+    hasSearch ||
     filters.gender !== "all" ||
     filters.category !== "all" ||
     filters.minPrice > 0 ||

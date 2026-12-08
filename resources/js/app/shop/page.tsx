@@ -1,54 +1,98 @@
 "use client";
 
-import React, { useState, useEffect, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import React, { useState, useEffect, useMemo, Suspense } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ProductGrid } from "@/components/product/product-grid";
 import { ProductFilters, FilterState } from "@/components/product/product-filters";
 import { ProductsService } from "@/services/products.service";
 import { Product } from "@/types/product";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
+import { Pagination } from "@/components/ui/pagination";
+
+const DEFAULT_FILTERS: FilterState = {
+  gender: "all",
+  category: "all",
+  minPrice: 0,
+  maxPrice: 150,
+  inStockOnly: false,
+  sort: "featured",
+};
+
+function parsePositiveInt(raw: string | null, fallback: number): number {
+  if (!raw) return fallback;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
 
 function ShopContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
 
-  const initialGender = searchParams.get("gender") || "all";
-  const initialCategory = searchParams.get("category") || "all";
-  const initialSearch = searchParams.get("search") || "";
+  const filters = useMemo<FilterState>(() => {
+    const minPriceRaw = searchParams.get("minPrice");
+    const maxPriceRaw = searchParams.get("maxPrice");
+    const minPrice = minPriceRaw !== null && Number.isFinite(Number(minPriceRaw)) ? Math.max(0, Number(minPriceRaw)) : 0;
+    const maxPrice = maxPriceRaw !== null && Number.isFinite(Number(maxPriceRaw)) ? Math.min(150, Math.max(10, Number(maxPriceRaw))) : 150;
 
-  const [filters, setFilters] = useState<FilterState>({
-    gender: initialGender,
-    category: initialCategory,
-    minPrice: 0,
-    maxPrice: 150,
-    inStockOnly: false,
-    sort: "featured",
-  });
+    return {
+      gender: searchParams.get("gender") || "all",
+      category: searchParams.get("category") || "all",
+      minPrice,
+      maxPrice,
+      inStockOnly: searchParams.get("inStockOnly") === "1" || searchParams.get("inStockOnly") === "true",
+      sort: searchParams.get("sort") || "featured",
+    };
+  }, [searchParams]);
+
+  const searchQuery = searchParams.get("search") || "";
+  const currentPage = parsePositiveInt(searchParams.get("page"), 1);
 
   const [products, setProducts] = useState<Product[]>([]);
   const [totalCount, setTotalCount] = useState(0);
+  const [lastPage, setLastPage] = useState(1);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
+
+  const pushUrlState = (nextFilters: FilterState, nextPage: number, nextSearch: string) => {
+    const params = new URLSearchParams();
+    if (nextFilters.gender !== "all") params.set("gender", nextFilters.gender);
+    if (nextFilters.category !== "all") params.set("category", nextFilters.category);
+    if (nextFilters.minPrice > 0) params.set("minPrice", String(nextFilters.minPrice));
+    if (nextFilters.maxPrice < 150) params.set("maxPrice", String(nextFilters.maxPrice));
+    if (nextFilters.inStockOnly) params.set("inStockOnly", "1");
+    if (nextFilters.sort && nextFilters.sort !== "featured") params.set("sort", nextFilters.sort);
+    if (nextSearch.trim()) params.set("search", nextSearch.trim());
+    if (nextPage > 1) params.set("page", String(nextPage));
+
+    const qs = params.toString();
+    router.push(qs ? `${pathname}?${qs}` : pathname);
+  };
 
   const handleFilterChange = (updated: Partial<FilterState>) => {
-    setFilters((prev) => ({ ...prev, ...updated }));
+    const nextFilters = { ...filters, ...updated };
+    pushUrlState(nextFilters, 1, searchQuery);
   };
 
   const handleResetFilters = () => {
-    setFilters({
-      gender: "all",
-      category: "all",
-      minPrice: 0,
-      maxPrice: 150,
-      inStockOnly: false,
-      sort: "featured",
-    });
+    pushUrlState(DEFAULT_FILTERS, 1, "");
   };
 
-  // Fetch dynamic products from Laravel API whenever filters or query change
+  const handlePageChange = (page: number) => {
+    if (page < 1 || page === currentPage) return;
+    pushUrlState(filters, page, searchQuery);
+  };
+
   useEffect(() => {
     let isCancelled = false;
-    setIsLoading(true);
-    setError(null);
+
+    Promise.resolve().then(() => {
+      if (!isCancelled) {
+        setIsLoading(true);
+        setError(null);
+      }
+    });
 
     ProductsService.getAll({
       gender: filters.gender !== "all" ? filters.gender : undefined,
@@ -56,30 +100,32 @@ function ShopContent() {
       minPrice: filters.minPrice > 0 ? filters.minPrice : undefined,
       maxPrice: filters.maxPrice < 150 ? filters.maxPrice : undefined,
       inStockOnly: filters.inStockOnly || undefined,
-      sort: filters.sort as any,
-      search: initialSearch || undefined,
+      sort: filters.sort as "featured" | "rating" | "newest" | "price-asc" | "price-desc" | undefined,
+      search: searchQuery || undefined,
+      page: currentPage,
     })
       .then((res) => {
-        if (!isCancelled) {
-          setProducts(res.products);
-          setTotalCount(res.total);
-          setIsLoading(false);
-        }
+        if (isCancelled) return;
+        const resolvedLastPage = Math.max(1, res.meta?.last_page ?? 1);
+        setProducts(res.products);
+        setTotalCount(res.meta?.total ?? res.total);
+        setLastPage(resolvedLastPage);
+        setIsLoading(false);
       })
       .catch((err) => {
-        if (!isCancelled) {
-          console.error("[ShopContent] Failed to load catalog products:", err);
-          setError("Failed to load products. Please check connection and try again.");
-          setProducts([]);
-          setTotalCount(0);
-          setIsLoading(false);
-        }
+        if (isCancelled) return;
+        console.error("[ShopContent] Failed to load catalog products:", err);
+        setError("Failed to load products. Please check connection and try again.");
+        setProducts([]);
+        setTotalCount(0);
+        setLastPage(1);
+        setIsLoading(false);
       });
 
     return () => {
       isCancelled = true;
     };
-  }, [filters, initialSearch]);
+  }, [filters, searchQuery, currentPage, retryTick]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
@@ -99,14 +145,27 @@ function ShopContent() {
       </div>
 
       {error && (
-        <div className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center justify-between">
+        <div
+          role="alert"
+          className="mb-6 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex flex-wrap items-center justify-between gap-3"
+        >
           <span>{error}</span>
-          <button
-            onClick={() => handleResetFilters()}
-            className="font-bold underline ml-4 hover:text-red-900"
-          >
-            Reset Filters
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setRetryTick((t) => t + 1)}
+              className="font-bold underline hover:text-red-900 cursor-pointer"
+            >
+              Retry
+            </button>
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="font-bold underline hover:text-red-900 cursor-pointer"
+            >
+              Reset Filters
+            </button>
+          </div>
         </div>
       )}
 
@@ -118,6 +177,7 @@ function ShopContent() {
             onChange={handleFilterChange}
             onReset={handleResetFilters}
             totalCount={totalCount}
+            hasSearch={Boolean(searchQuery.trim())}
           />
         </div>
 
@@ -129,6 +189,15 @@ function ShopContent() {
             emptyTitle="No products match your criteria"
             emptyMessage="Try adjusting price ranges, clearing category filters, or selecting another department."
           />
+          {!error && (
+            <Pagination
+              currentPage={currentPage}
+              lastPage={lastPage}
+              total={totalCount}
+              onPageChange={handlePageChange}
+              isLoading={isLoading}
+            />
+          )}
         </div>
       </div>
     </div>

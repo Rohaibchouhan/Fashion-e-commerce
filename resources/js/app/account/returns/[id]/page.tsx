@@ -1,6 +1,6 @@
 "use client";
 
-import React, { use, useCallback, useEffect, useState } from "react";
+import React, { use, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ReturnsService } from "@/services/returns.service";
@@ -10,12 +10,8 @@ import { RETURN_STATUS_DETAILS } from "@/constants";
 import { formatPrice, formatDate } from "@/lib/utils";
 import {
   ArrowLeft,
-  RotateCcw,
   FileText,
-  Truck,
   CheckCircle2,
-  Clock,
-  ShieldCheck,
   AlertCircle,
 } from "lucide-react";
 
@@ -95,17 +91,26 @@ export default function ReturnDetailsPage({
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<ClassifiedApiError | null>(null);
 
-  const loadReturn = useCallback(async () => {
+  const loadReturn = async () => {
     setIsLoading(true);
     const res = await ReturnsService.getByIdDetailed(returnId);
     setReturnReq(res.returnRequest);
     setLoadError(res.error);
     setIsLoading(false);
-  }, [returnId]);
+  };
 
   useEffect(() => {
-    void loadReturn();
-  }, [loadReturn]);
+    let active = true;
+    ReturnsService.getByIdDetailed(returnId).then((res) => {
+      if (!active) return;
+      setReturnReq(res.returnRequest);
+      setLoadError(res.error);
+      setIsLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [returnId]);
 
   if (isLoading) {
     return (
@@ -237,7 +242,7 @@ export default function ReturnDetailsPage({
                       Reason: <strong>{item.reason.replace(/_/g, " ")}</strong>
                     </p>
                     {item.comment && (
-                      <p className="text-xs text-neutral-600 italic mt-0.5">"{item.comment}"</p>
+                      <p className="text-xs text-neutral-600 italic mt-0.5">&ldquo;{item.comment}&rdquo;</p>
                     )}
                     {item.images && item.images.length > 0 && (
                       <div className="mt-2.5 flex flex-wrap gap-2" aria-label="Uploaded return photos">

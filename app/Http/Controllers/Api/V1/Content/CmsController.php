@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Content;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\ProductResource;
 use App\Models\Banner;
 use App\Models\BlogCategory;
 use App\Models\BlogPost;
@@ -11,6 +12,7 @@ use App\Models\Faq;
 use App\Models\FooterLink;
 use App\Models\HomepageSection;
 use App\Models\Page;
+use App\Models\Product;
 use App\Models\TrustBadge;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,10 +49,83 @@ class CmsController extends Controller
     {
         $sections = HomepageSection::active()->get();
 
+        $payload = [];
+        foreach ($sections as $section) {
+            $item = $section->toArray();
+            if ($section->section_key === 'outfit_builder') {
+                $item['resolved_products'] = $this->resolveOutfitBuilderProducts($section);
+            }
+            $payload[$section->section_key] = $item;
+        }
+
         return response()->json([
             'success' => true,
-            'data' => $sections->keyBy('section_key'),
+            'data' => $payload,
         ]);
+    }
+
+    /**
+     * Resolve configured outfit_builder product references into active, purchasable ProductResource arrays.
+     * Excludes inactive, soft-deleted, and zero-available-stock products/variants while preserving configured order.
+     */
+    public function resolveOutfitBuilderProducts(HomepageSection $section): array
+    {
+        if (!$section->is_active || !is_array($section->content)) {
+            return [];
+        }
+
+        $rawIds = $section->content['product_ids'] ?? [];
+        if (!is_array($rawIds) || empty($rawIds)) {
+            return [];
+        }
+
+        $orderedIds = [];
+        foreach ($rawIds as $rawId) {
+            if (is_int($rawId) || (is_string($rawId) && ctype_digit($rawId))) {
+                $id = (int) $rawId;
+                if ($id > 0 && !in_array($id, $orderedIds, true)) {
+                    $orderedIds[] = $id;
+                }
+            }
+        }
+
+        if (empty($orderedIds)) {
+            return [];
+        }
+
+        $productsById = Product::with([
+            'category',
+            'images',
+            'variants' => fn ($q) => $q->where('is_active', true)->with('inventory'),
+            'reviews' => fn ($q) => $q->where('is_approved', true)->latest()->limit(10)->with('user'),
+        ])
+            ->whereIn('id', $orderedIds)
+            ->where('is_active', true)
+            ->get()
+            ->keyBy('id');
+
+        $resolved = [];
+        $request = request();
+
+        foreach ($orderedIds as $id) {
+            $product = $productsById->get($id);
+            if (!$product) {
+                continue;
+            }
+
+            $purchasableVariants = $product->variants
+                ->filter(fn ($v) => (bool) $v->is_active && $v->available_stock > 0)
+                ->values();
+
+            if ($purchasableVariants->isEmpty()) {
+                continue;
+            }
+
+            $product->setRelation('variants', $purchasableVariants);
+            $resolved[] = (new ProductResource($product))->resolve($request);
+        }
+
+        return $resolved;
     }
 
     public function trustBadges(): JsonResponse

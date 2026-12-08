@@ -16,6 +16,7 @@ class CustomerAddressRequest extends FormRequest
         return [
             'first_name' => 'required|string|max:100',
             'last_name' => 'required|string|max:100',
+            'company' => 'nullable|string|max:100',
             'street' => 'required|string|max:255',
             'apartment' => 'nullable|string|max:100',
             'city' => 'required|string|max:100',
@@ -23,9 +24,12 @@ class CustomerAddressRequest extends FormRequest
             'zip_code' => 'required|string|max:20',
             'country' => 'required|string|max:100',
             'phone' => 'nullable|string|max:30|regex:/^[0-9+\-\(\)\s\.]+$/',
-            'is_default' => 'nullable|boolean',
-            'is_default_shipping' => 'nullable|boolean',
-            'is_default_billing' => 'nullable|boolean',
+            'is_default' => 'prohibited',
+            'user_id' => 'prohibited',
+            'type' => 'prohibited',
+            'id' => 'prohibited',
+            'is_default_shipping' => 'sometimes|boolean',
+            'is_default_billing' => 'sometimes|boolean',
         ];
     }
 
@@ -40,6 +44,10 @@ class CustomerAddressRequest extends FormRequest
             'zip_code.required' => 'Postal or ZIP code is required.',
             'country.required' => 'Country is required.',
             'phone.regex' => 'Please enter a valid phone number.',
+            'is_default.prohibited' => 'Use is_default_shipping or is_default_billing instead of is_default.',
+            'user_id.prohibited' => 'Address ownership cannot be specified by client input.',
+            'type.prohibited' => 'Address type cannot be modified directly.',
+            'id.prohibited' => 'Address ID cannot be specified by client input.',
         ];
     }
 }

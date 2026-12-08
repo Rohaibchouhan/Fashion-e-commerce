@@ -136,7 +136,7 @@ export async function subscribeForegroundMessages(
   }
 
   const { onMessage } = await import("firebase/messaging");
-  return onMessage(instance.messaging, (msg: any) => {
+  return onMessage(instance.messaging, (msg: { data?: Record<string, string>; notification?: { title?: string; body?: string } }) => {
     const data = msg?.data || {};
     const notification = msg?.notification || {};
     callback({

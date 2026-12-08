@@ -21,15 +21,23 @@ class ProductService
 {
     public function getFilteredProducts(array $params): LengthAwarePaginator
     {
+        $perPage = min(50, max(1, (int) ($params['limit'] ?? $params['per_page'] ?? 12)));
+        return $this->buildFilteredProductsQuery($params)->paginate($perPage);
+    }
+
+    public function buildFilteredProductsQuery(array $params): Builder
+    {
         $query = Product::query()
-            ->with(['category', 'brand', 'variants', 'images'])
+            ->with([
+                'category',
+                'brand',
+                'variants' => fn ($q) => $q->where('is_active', true)->with('inventory'),
+                'images',
+            ])
             ->where('is_active', true);
 
-        // Filter by gender
-        if (!empty($params['gender']) && $params['gender'] !== 'all') {
-            $gender = strtolower(trim($params['gender']));
-            $query->whereIn('gender', [$gender, 'unisex']);
-        }
+        // Filter by gender (supports men/women + unisex, strict unisex, all, and rejects invalid values)
+        $this->applyGenderFilter($query, $params['gender'] ?? null);
 
         // Filter by category or category slug with strict hierarchy resolution
         if (!empty($params['category']) && $params['category'] !== 'all') {
@@ -111,20 +119,12 @@ class ProductService
             });
         }
 
-        // Filter by price range
+        // Filter by effective price range (matching COALESCE(sale_price, regular_price))
         if (isset($params['minPrice']) && is_numeric($params['minPrice'])) {
-            $query->where(function ($q) use ($params) {
-                $q->where('regular_price', '>=', $params['minPrice'])
-                    ->orWhere('sale_price', '>=', $params['minPrice']);
-            });
+            $query->whereRaw('COALESCE(sale_price, regular_price) >= ?', [(float) $params['minPrice']]);
         }
         if (isset($params['maxPrice']) && is_numeric($params['maxPrice'])) {
-            $query->where(function ($q) use ($params) {
-                $q->where('regular_price', '<=', $params['maxPrice'])
-                    ->orWhere(function ($sq) use ($params) {
-                        $sq->whereNotNull('sale_price')->where('sale_price', '<=', $params['maxPrice']);
-                    });
-            });
+            $query->whereRaw('COALESCE(sale_price, regular_price) <= ?', [(float) $params['maxPrice']]);
         }
 
         // Filter by sizes
@@ -139,9 +139,16 @@ class ProductService
             $query->whereHas('variants', fn ($q) => $q->whereIn('color', $colors));
         }
 
-        // Filter in-stock only
+        // Filter in-stock only using active variants and reservation-adjusted inventory availability
         if (!empty($params['inStockOnly']) || (isset($params['in_stock']) && $params['in_stock'] === 'true')) {
-            $query->whereHas('variants', fn ($q) => $q->where('stock', '>', 0));
+            $query->whereHas('variants', function (Builder $vq) {
+                $vq->where('is_active', true)
+                    ->where('stock', '>', 0)
+                    ->where(function (Builder $iq) {
+                        $iq->whereDoesntHave('inventory')
+                            ->orWhereHas('inventory', fn (Builder $inv) => $inv->whereRaw('quantity > reserved_quantity'));
+                    });
+            });
         }
 
         // Filter by collection flags
@@ -169,8 +176,48 @@ class ProductService
             default => $query->orderBy('is_featured', 'desc')->orderBy('is_bestseller', 'desc')->orderBy('created_at', 'desc'),
         };
 
-        $perPage = min(50, max(1, (int) ($params['limit'] ?? $params['per_page'] ?? 12)));
-        return $query->paginate($perPage);
+        return $query;
+    }
+
+    public function applyGenderFilter(Builder $query, ?string $gender): void
+    {
+        if ($gender === null) {
+            return;
+        }
+
+        $normalized = strtolower(trim($gender));
+        if ($normalized === '' || $normalized === 'all') {
+            return;
+        }
+
+        if (!in_array($normalized, ['men', 'women', 'unisex'], true)) {
+            $query->whereRaw('1 = 0');
+            return;
+        }
+
+        if ($normalized === 'unisex') {
+            $query->where('gender', 'unisex');
+            return;
+        }
+
+        $query->whereIn('gender', [$normalized, 'unisex']);
+    }
+
+    public function buildNewArrivalsQuery(?string $gender = null): Builder
+    {
+        $query = Product::with([
+            'category',
+            'variants' => fn ($q) => $q->where('is_active', true)->with('inventory'),
+            'images',
+        ])
+            ->where('is_active', true)
+            ->where('is_new', true)
+            ->orderBy('created_at', 'desc')
+            ->limit(8);
+
+        $this->applyGenderFilter($query, $gender);
+
+        return $query;
     }
 
     public function getProductBySlugOrId(string $identifier): ?Product
@@ -178,7 +225,7 @@ class ProductService
         return Product::with([
             'category.parent',
             'brand',
-            'variants.inventory',
+            'variants' => fn ($q) => $q->where('is_active', true)->with('inventory'),
             'images',
             'reviews' => fn ($q) => $q->where('is_approved', true)->with('user')->latest()->limit(20),
         ])

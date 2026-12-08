@@ -127,6 +127,8 @@ export class OrdersService {
     newStatus: OrderStatus,
     location?: string
   ): Promise<void> {
-    // Realtime update hook
+    void orderId;
+    void newStatus;
+    void location;
   }
 }

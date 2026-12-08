@@ -191,7 +191,9 @@ class Product extends Model
 
     public function getTotalStockAttribute(): int
     {
-        return (int) $this->variants->sum('stock');
+        return (int) $this->variants
+            ->where('is_active', true)
+            ->sum(fn ($variant) => $variant->available_stock);
     }
 
     public function getInStockAttribute(): bool

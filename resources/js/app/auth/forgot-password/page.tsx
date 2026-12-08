@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { AuthService } from "@/services/auth.service";
-import { Mail, ArrowLeft, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { APP_CONFIG } from "@/constants";
 
 export default function ForgotPasswordPage() {
@@ -23,8 +23,9 @@ export default function ForgotPasswordPage() {
       await AuthService.forgotPassword(email);
       setSubmitted(true);
       toast.success("Reset Link Sent", `Check your inbox at ${email}`);
-    } catch (err: any) {
-      toast.error("Error", err.message || "Failed to process request.");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : undefined;
+      toast.error("Error", msg || "Failed to process request.");
     } finally {
       setIsSubmitting(false);
     }

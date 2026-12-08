@@ -8,6 +8,7 @@ use App\Enums\PaymentStatus;
 use App\Events\OrderPlacedEvent;
 use App\Exceptions\IdempotencyConflictException;
 use App\Models\Address;
+use App\Models\Cart;
 use App\Models\Coupon;
 use App\Models\CouponUsage;
 use App\Models\Order;
@@ -149,32 +150,13 @@ class CheckoutService
             $appliedCouponCode = $coupon->code;
         }
 
-        // Strict Shipping validation
+        // Strict Shipping validation (shared with processCheckout for quote-to-order parity)
         $shippingMethodCode = $payload['shippingMethodId'] ?? $payload['shipping_method_id'] ?? 'standard';
-        $shippingMethod = ShippingMethod::with('zone')->where('code', $shippingMethodCode)->first();
+        $shippingAddress = $payload['shippingAddress'] ?? $payload['shipping_address'] ?? [];
+        $shipCountry = $shippingAddress['country'] ?? null;
+        $shipState = $shippingAddress['state'] ?? null;
 
-        if (!$shippingMethod) {
-            throw new Exception("Shipping method '{$shippingMethodCode}' is invalid or does not exist.");
-        }
-
-        if (!$shippingMethod->is_active) {
-            throw new Exception("Shipping method '{$shippingMethod->name}' is currently unavailable.");
-        }
-
-        if ($shippingMethod->zone_id !== null) {
-            $zone = $shippingMethod->zone;
-            if (!$zone || !$zone->is_active) {
-                throw new Exception("Shipping method '{$shippingMethod->name}' is unavailable because its shipping zone is inactive.");
-            }
-
-            $shippingAddress = $payload['shippingAddress'] ?? $payload['shipping_address'] ?? [];
-            $shipCountry = $shippingAddress['country'] ?? null;
-            $shipState = $shippingAddress['state'] ?? null;
-
-            if (!$zone->matchesAddress($shipCountry, $shipState)) {
-                throw new Exception("Shipping method '{$shippingMethod->name}' is not available for the selected shipping address.");
-            }
-        }
+        $shippingMethod = $this->resolveAndValidateShippingMethod($shippingMethodCode, $shipCountry, $shipState);
 
         $shippingCharge = $shippingMethod->calculateCost($subtotal - $discount);
         $shippingMethodName = $shippingMethod->name;
@@ -257,7 +239,10 @@ class CheckoutService
             $activationToken = null;
 
             if ($authenticatedUser) {
-                $customer = $authenticatedUser;
+                $customer = User::where('id', $authenticatedUser->id)->lockForUpdate()->firstOrFail();
+                if ($customer->deletion_requested_at !== null) {
+                    throw new Exception("Account deletion has been requested for this account. New orders cannot be placed while deletion is pending review.");
+                }
             } else {
                 $customerInfo = $payload['customer'] ?? $payload['autoRegister'] ?? null;
 
@@ -400,17 +385,13 @@ class CheckoutService
                 $appliedCoupon = $coupon;
             }
 
-            // 6. Strict Shipping Method Validation
+            // 6. Strict Shipping Method & Zone Validation
             $shippingMethodCode = $payload['shippingMethodId'] ?? $payload['shipping_method_id'] ?? 'standard';
-            $shippingMethod = ShippingMethod::where('code', $shippingMethodCode)->first();
-
-            if (!$shippingMethod) {
-                throw new Exception("Shipping method '{$shippingMethodCode}' is invalid or does not exist.");
-            }
-
-            if (!$shippingMethod->is_active) {
-                throw new Exception("Shipping method '{$shippingMethod->name}' is currently unavailable.");
-            }
+            $shippingMethod = $this->resolveAndValidateShippingMethod(
+                $shippingMethodCode,
+                $shippingAddressSnapshot['country'] ?? null,
+                $shippingAddressSnapshot['state'] ?? null
+            );
 
             $shippingCharge = $shippingMethod->calculateCost($subtotal - $discount);
             $carrier = match ($shippingMethod->code) {
@@ -544,10 +525,19 @@ class CheckoutService
                 ]);
             }
 
-            // 14. Clear Customer's Cart only after successful order persistence & reservation
-            $cart = $customer->cart;
-            if ($cart) {
-                $this->cartService->clearCart($cart);
+            // 14. Clear Customer/Guest Cart ONLY when payment is already confirmed PAID.
+            // Pending payments (Redirect, COD, Bank Transfer) preserve the cart until payment is confirmed PAID.
+            if ($payment->status === PaymentStatus::PAID) {
+                $cart = $customer->cart;
+                if ($cart) {
+                    $this->cartService->clearCart($cart);
+                }
+                if (! $authenticatedUser && $guestSessionId) {
+                    $guestCart = Cart::where('session_id', $guestSessionId)->whereNull('user_id')->first();
+                    if ($guestCart && (! $cart || $guestCart->id !== $cart->id)) {
+                        $this->cartService->clearCart($guestCart);
+                    }
+                }
             }
 
             // 15. Save address to address book if requested or new
@@ -643,7 +633,7 @@ class CheckoutService
                 'state' => $savedAddress->state,
                 'zipCode' => $savedAddress->zip_code,
                 'postal_code' => $savedAddress->zip_code,
-                'country' => $savedAddress->country ?? 'United States',
+                'country' => trim((string) ($savedAddress->country ?? '')),
                 'phone' => $savedAddress->phone ?? $customer->phone ?? '',
                 'email' => $customer->email,
             ];
@@ -668,7 +658,7 @@ class CheckoutService
             'state' => $addr['state'] ?? '',
             'zipCode' => $addr['zipCode'] ?? $addr['zip_code'] ?? $addr['postal_code'] ?? '',
             'postal_code' => $addr['zipCode'] ?? $addr['zip_code'] ?? $addr['postal_code'] ?? '',
-            'country' => $addr['country'] ?? 'United States',
+            'country' => trim((string) ($addr['country'] ?? '')),
             'phone' => $addr['phone'] ?? $customer->phone ?? '',
             'email' => $addr['email'] ?? $customer->email,
         ];
@@ -912,5 +902,61 @@ class CheckoutService
         ];
 
         return hash('sha256', json_encode($normalized));
+    }
+
+    /**
+     * Validate shipping method existence, active state, zone eligibility, and zone specificity precedence.
+     * Shared between calculateQuote() and processCheckout() for strict quote-to-order parity.
+     */
+    protected function resolveAndValidateShippingMethod(string $shippingMethodCode, ?string $shipCountry, ?string $shipState): ShippingMethod
+    {
+        $shippingMethod = ShippingMethod::with('zone')->where('code', $shippingMethodCode)->first();
+
+        if (! $shippingMethod) {
+            throw new Exception("Shipping method '{$shippingMethodCode}' is invalid or does not exist.");
+        }
+
+        if (! $shippingMethod->is_active) {
+            throw new Exception("Shipping method '{$shippingMethod->name}' is currently unavailable.");
+        }
+
+        if ($shippingMethod->zone_id === null) {
+            return $shippingMethod;
+        }
+
+        $zone = $shippingMethod->zone;
+        if (! $zone || ! $zone->is_active) {
+            throw new Exception("Shipping method '{$shippingMethod->name}' is unavailable because its shipping zone is inactive.");
+        }
+
+        if (! $zone->matchesAddress($shipCountry, $shipState)) {
+            throw new Exception("Shipping method '{$shippingMethod->name}' is not available for the selected shipping address.");
+        }
+
+        $activeZoneMethods = ShippingMethod::with('zone')
+            ->where('is_active', true)
+            ->whereNotNull('zone_id')
+            ->get();
+
+        $matchingZones = $activeZoneMethods
+            ->pluck('zone')
+            ->filter(fn ($z) => $z !== null && $z->is_active && $z->matchesAddress($shipCountry, $shipState))
+            ->unique('id');
+
+        if ($matchingZones->isNotEmpty()) {
+            $maxSpecificity = $matchingZones->max(fn ($z) => $z->specificityScore());
+            $winningZoneIds = $matchingZones
+                ->filter(fn ($z) => $z->specificityScore() === $maxSpecificity)
+                ->sortBy('id')
+                ->take(1)
+                ->pluck('id')
+                ->all();
+
+            if (! in_array($shippingMethod->zone_id, $winningZoneIds, true)) {
+                throw new Exception("Shipping method '{$shippingMethod->name}' is not available for the selected shipping address.");
+            }
+        }
+
+        return $shippingMethod;
     }
 }

@@ -71,6 +71,7 @@ export interface Product {
   variants: ProductVariant[];
   details: string[];
   care: string[];
+  sizeGuide?: Record<string, unknown> | Array<Record<string, unknown>> | null;
   fabric: string;
   fit: string;
   inStock: boolean;

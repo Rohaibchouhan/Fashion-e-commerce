@@ -22,10 +22,11 @@ export function FooterNewsletter() {
       const res = await NewsletterService.subscribe(email.trim(), "footer_form");
       setStatusMessage(res.message);
       setEmail("");
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const apiErr = err as { errors?: { email?: string[] }; message?: string };
       const msg =
-        err?.errors?.email?.[0] ||
-        err?.message ||
+        apiErr?.errors?.email?.[0] ||
+        apiErr?.message ||
         "Unable to process subscription right now. Please try again.";
       setErrorMessage(msg);
     } finally {

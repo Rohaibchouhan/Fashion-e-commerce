@@ -357,6 +357,17 @@
                                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                                 @endif
                             </a>
+                            @if(auth()->user()?->hasPermission('admin_users.manage'))
+                            <a href="{{ route('admin.roles') }}" class="flex items-center justify-between px-3 py-2 rounded-md {{ request()->routeIs('admin.roles*') ? 'bg-[#1D232E] text-white font-medium' : 'text-[#94A3B8] hover:bg-[#151921] hover:text-white' }} transition-colors">
+                                <div class="flex items-center gap-3">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                                    <span>Roles &amp; Permissions</span>
+                                </div>
+                                @if(request()->routeIs('admin.roles*'))
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                                @endif
+                            </a>
+                            @endif
                             <a href="{{ route('admin.email_logs') }}" class="flex items-center justify-between px-3 py-2 rounded-md {{ request()->routeIs('admin.email_logs*') ? 'bg-[#1D232E] text-white font-medium' : 'text-[#94A3B8] hover:bg-[#151921] hover:text-white' }} transition-colors">
                                 <div class="flex items-center gap-3">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75" stroke-linecap="round" stroke-linejoin="round"></path></svg>
@@ -630,6 +641,17 @@
                             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                             @endif
                         </a>
+                        @if(auth()->user()?->hasPermission('admin_users.manage'))
+                        <a class="flex items-center justify-between px-3 py-2 rounded-md {{ request()->routeIs('admin.roles*') ? 'bg-[#1D232E] text-white font-medium' : 'text-[#94A3B8] hover:bg-[#151921] hover:text-white' }} transition-colors" href="{{ route('admin.roles') }}">
+                            <div class="flex items-center gap-3">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+                                <span>Roles &amp; Permissions</span>
+                            </div>
+                            @if(request()->routeIs('admin.roles*'))
+                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                            @endif
+                        </a>
+                        @endif
                         <a class="flex items-center justify-between px-3 py-2 rounded-md {{ request()->routeIs('admin.email_logs*') ? 'bg-[#1D232E] text-white font-medium' : 'text-[#94A3B8] hover:bg-[#151921] hover:text-white' }} transition-colors" href="{{ route('admin.email_logs') }}">
                             <div class="flex items-center gap-3">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75" stroke-linecap="round" stroke-linejoin="round"></path></svg>

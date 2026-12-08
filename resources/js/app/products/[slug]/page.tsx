@@ -3,7 +3,7 @@
 import React, { useState, useEffect, use } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { notFound, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   Heart,
   ShoppingBag,
@@ -11,16 +11,10 @@ import {
   Truck,
   RotateCcw,
   ShieldCheck,
-  Check,
-  CheckCircle2,
   Ruler,
   Maximize2,
-  ChevronRight,
   Plus,
   Minus,
-  Loader2,
-  PenLine,
-  Clock,
 } from "lucide-react";
 import { ProductsService } from "@/services/products.service";
 import { ReviewsService, UserReviewData, UserEligibilityData } from "@/services/reviews.service";
@@ -28,7 +22,7 @@ import { ReviewModal } from "@/components/product/review-modal";
 import { ProductReviewsSection } from "@/components/product/product-reviews-section";
 import { ApiClient } from "@/services/api-client";
 import { Product } from "@/types/product";
-import { formatPrice, cn } from "@/lib/utils";
+import { formatPrice } from "@/lib/utils";
 import { useCartStore } from "@/stores/cart-store";
 import { useWishlistStore } from "@/stores/wishlist-store";
 import { toast } from "@/components/ui/toast";
@@ -54,9 +48,10 @@ export default function ProductDetailPage({
   const { toggleItem, hasItem } = useWishlistStore();
 
   const [selectedColorIdx, setSelectedColorIdx] = useState(0);
-  const [selectedSize, setSelectedSize] = useState<string>("M");
+  const [selectedSize, setSelectedSize] = useState<string>("");
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [quantity, setQuantity] = useState(1);
+  const [isAddingToCart, setIsAddingToCart] = useState(false);
   const [isZoomOpen, setIsZoomOpen] = useState(false);
   const [isSizeGuideOpen, setIsSizeGuideOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<string>("reviews");
@@ -101,26 +96,62 @@ export default function ProductDetailPage({
 
   useEffect(() => {
     let isMounted = true;
-    setIsLoading(true);
-    setError(null);
+    Promise.resolve().then(() => {
+      if (isMounted) {
+        setIsLoading(true);
+        setError(null);
+      }
+    });
 
-    Promise.all([
-      ProductsService.getBySlug(slug),
-      ProductsService.getRelated(slug),
-    ])
-      .then(([prod, related]) => {
+    ProductsService.getBySlug(slug)
+      .then((prod) => {
         if (!isMounted) return;
         if (!prod) {
           setError("Product not found");
+          setProduct(null);
+          setRelatedProducts([]);
           setIsLoading(false);
           return;
         }
+
         setProduct(prod);
-        setRelatedProducts(related);
-        loadReviewDetails(slug);
-        const defaultSize = prod.sizes?.find((s) => s.inStock)?.name || prod.sizes?.[0]?.name || "M";
-        setSelectedSize(defaultSize);
+        setSelectedColorIdx(0);
+        setActiveImageIdx(0);
+        setQuantity(1);
+
+        const hasVars = Array.isArray(prod.variants) && prod.variants.length > 0;
+        const firstColor = prod.colors?.[0];
+        let initialSize = "";
+        if (hasVars) {
+          const matchingFirstColor = firstColor
+            ? prod.variants.filter((v) => !v.color || v.color.toLowerCase() === firstColor.name.toLowerCase())
+            : prod.variants;
+          const firstInStock =
+            matchingFirstColor.find((v) => v.stock > 0 && v.size) ||
+            matchingFirstColor.find((v) => Boolean(v.size));
+          initialSize = firstInStock?.size || "";
+        } else {
+          initialSize = prod.sizes?.find((s) => s.inStock)?.name || prod.sizes?.[0]?.name || "";
+        }
+
+        setSelectedSize(initialSize);
         setIsLoading(false);
+
+        void loadReviewDetails(slug);
+        ProductsService.getRelated(slug, {
+          categorySlug: prod.categorySlug,
+          gender: prod.gender,
+        })
+          .then((related) => {
+            if (isMounted) {
+              setRelatedProducts(Array.isArray(related) ? related : []);
+            }
+          })
+          .catch(() => {
+            if (isMounted) {
+              setRelatedProducts([]);
+            }
+          });
       })
       .catch((err) => {
         if (!isMounted) return;
@@ -175,50 +206,112 @@ export default function ProductDetailPage({
   }
 
   const isWishlisted = hasItem(product.id);
-  const activeColor = product.colors[selectedColorIdx] || product.colors[0] || { name: "Default", hex: "#000" };
-  const sizeObj = product.sizes.find((s) => s.name === selectedSize);
+  const safeImages = Array.isArray(product.images) ? product.images.filter(Boolean) : [];
+  const hasColors = Array.isArray(product.colors) && product.colors.length > 0;
+  const hasVariants = Array.isArray(product.variants) && product.variants.length > 0;
+  const activeColor = hasColors ? (product.colors[selectedColorIdx] ?? product.colors[0]) : null;
 
-  // Match authoritative variant from backend database
-  const matchedVariant =
-    product.variants?.find(
-      (v) =>
-        v.size?.toLowerCase() === selectedSize.toLowerCase() &&
-        (!v.color || v.color.toLowerCase() === activeColor.name.toLowerCase())
-    ) ||
-    product.variants?.find((v) => v.size?.toLowerCase() === selectedSize.toLowerCase()) ||
-    product.variants?.[0];
+  // Derive available sizes from actual variants scoped to activeColor (or product.sizes when no variants exist)
+  const colorScopedVariants = hasVariants
+    ? product.variants.filter(
+        (v) => !activeColor || !v.color || v.color.toLowerCase() === activeColor.name.toLowerCase()
+      )
+    : [];
+
+  const displaySizes = hasVariants
+    ? Array.from(
+        colorScopedVariants.reduce((map, v) => {
+          if (!v.size) return map;
+          const prev = map.get(v.size);
+          const stock = Math.max(0, Number(v.stock ?? 0));
+          if (!prev) {
+            map.set(v.size, { name: v.size, inStock: stock > 0, stockCount: stock });
+          } else {
+            map.set(v.size, {
+              name: v.size,
+              inStock: prev.inStock || stock > 0,
+              stockCount: prev.stockCount + stock,
+            });
+          }
+          return map;
+        }, new Map<string, { name: string; inStock: boolean; stockCount: number }>())
+      ).map(([, value]) => value)
+    : Array.isArray(product.sizes)
+    ? product.sizes
+    : [];
+
+  const hasSizes = displaySizes.length > 0;
+
+  // Exact variant match without falling back to variants[0] on mismatch
+  const matchedVariant = hasVariants
+    ? product.variants.find((v) => {
+        const colorOk = !activeColor || !v.color || v.color.toLowerCase() === activeColor.name.toLowerCase();
+        const sizeOk = !hasSizes || (Boolean(selectedSize) && v.size?.toLowerCase() === selectedSize.toLowerCase());
+        return colorOk && sizeOk;
+      }) ?? null
+    : null;
 
   const currentPrice = matchedVariant?.price ?? product.price;
   const currentCompareAtPrice = matchedVariant?.compareAtPrice ?? product.compareAtPrice;
-  const currentStockCount = matchedVariant?.stock ?? sizeObj?.stockCount ?? 15;
-  const isSelectedSizeInStock = matchedVariant
-    ? matchedVariant.stock > 0
-    : sizeObj
-    ? sizeObj.inStock
-    : true;
+  const currentStockCount = hasVariants
+    ? Math.max(0, Number(matchedVariant?.stock ?? 0))
+    : product.inStock
+    ? 99
+    : 0;
+  const isSelectedSizeInStock = hasVariants
+    ? Boolean(matchedVariant && currentStockCount > 0)
+    : Boolean(product.inStock);
+  const clampedQuantity =
+    currentStockCount > 0 ? Math.min(Math.max(1, quantity), currentStockCount) : 1;
 
-  const handleAddToCart = () => {
-    if (!isSelectedSizeInStock) {
-      toast.error("Size Out of Stock", "Please select another size.");
+  const mainImageSrc =
+    matchedVariant?.image ||
+    safeImages[activeImageIdx] ||
+    safeImages[0] ||
+    "/assets/images/placeholder.jpg";
+
+  const handleAddToCart = async () => {
+    if (isAddingToCart) return;
+
+    if (hasVariants && !matchedVariant) {
+      toast.error("Select Valid Option", "Please choose an available color and size combination.");
       return;
     }
 
-    addItem({
-      productId: product.id,
-      variantId: matchedVariant?.id ? String(matchedVariant.id) : undefined,
-      slug: product.slug,
-      name: product.name,
-      price: currentPrice,
-      originalPrice: currentCompareAtPrice,
-      image: product.images[activeImageIdx] || product.images[0],
-      selectedColor: activeColor.name,
-      selectedSize,
-      quantity,
-      maxStock: currentStockCount,
-    });
+    if (!isSelectedSizeInStock || currentStockCount <= 0) {
+      toast.error("Out of Stock", "Selected option is currently out of stock.");
+      return;
+    }
 
-    toast.success("Added to Bag", `${product.name} (${selectedSize}, ${activeColor.name}) added.`);
-    openCart();
+    setIsAddingToCart(true);
+    try {
+      await addItem({
+        productId: String(product.id),
+        variantId: matchedVariant?.id ? String(matchedVariant.id) : undefined,
+        sku: matchedVariant?.sku,
+        slug: product.slug,
+        name: product.name,
+        price: Number(currentPrice),
+        originalPrice: currentCompareAtPrice ? Number(currentCompareAtPrice) : undefined,
+        image: mainImageSrc,
+        selectedColor: activeColor?.name || "Standard",
+        selectedSize: selectedSize || "One Size",
+        quantity: clampedQuantity,
+        maxStock: currentStockCount,
+      });
+
+      const optionLabel = [selectedSize, activeColor?.name].filter(Boolean).join(", ");
+      toast.success(
+        "Added to Bag",
+        optionLabel ? `${product.name} (${optionLabel}) added.` : `${product.name} added.`
+      );
+      openCart();
+    } catch (err: unknown) {
+      const msg = (err as { message?: string })?.message || "Unable to add this garment to your bag.";
+      toast.error("Could Not Add to Bag", msg);
+    } finally {
+      setIsAddingToCart(false);
+    }
   };
 
   const handleWishlistToggle = async () => {
@@ -238,6 +331,34 @@ export default function ProductDetailPage({
     const color = product.colors[idx];
     if (!color) return;
 
+    if (hasVariants) {
+      const nextColorVariants = product.variants.filter(
+        (v) => !v.color || v.color.toLowerCase() === color.name.toLowerCase()
+      );
+      const currentSizeMatch = nextColorVariants.find(
+        (v) => v.size?.toLowerCase() === selectedSize.toLowerCase() && v.stock > 0
+      );
+      const nextVariant =
+        currentSizeMatch ||
+        nextColorVariants.find((v) => v.stock > 0) ||
+        nextColorVariants[0] ||
+        null;
+
+      if (nextVariant) {
+        if (nextVariant.size) {
+          setSelectedSize(nextVariant.size);
+        } else {
+          setSelectedSize("");
+        }
+        setQuantity((prev) =>
+          nextVariant.stock > 0 ? Math.min(Math.max(1, prev), nextVariant.stock) : 1
+        );
+      } else {
+        setSelectedSize("");
+        setQuantity(1);
+      }
+    }
+
     // Synchronize main showcase photo with the selected color swatch
     const variantWithImage = product.variants?.find(
       (v) => v.color?.toLowerCase() === color.name.toLowerCase() && v.image
@@ -245,17 +366,21 @@ export default function ProductDetailPage({
     const targetImage = color.image || variantWithImage?.image;
 
     if (targetImage) {
-      const foundIdx = product.images.findIndex((img) => img === targetImage);
+      const foundIdx = safeImages.findIndex((img) => img === targetImage);
       if (foundIdx !== -1) {
         setActiveImageIdx(foundIdx);
         return;
       }
     }
 
-    // Direct fallback: match by swatch index if gallery contains corresponding photo
-    if (product.images[idx]) {
+    if (safeImages[idx]) {
       setActiveImageIdx(idx);
     }
+  };
+
+  const handleSizeSelect = (sizeName: string, stockCount: number) => {
+    setSelectedSize(sizeName);
+    setQuantity((prev) => (stockCount > 0 ? Math.min(Math.max(1, prev), stockCount) : 1));
   };
 
   return (
@@ -275,9 +400,9 @@ export default function ProductDetailPage({
         {/* Left: Product Gallery (with zoom modal trigger) */}
         <div className="lg:col-span-7 flex flex-col-reverse md:flex-row gap-4">
           {/* Thumbnails */}
-          {product.images.length > 1 && (
+          {safeImages.length > 1 && (
             <div className="flex md:flex-col gap-3 overflow-x-auto no-scrollbar md:w-20 shrink-0">
-              {product.images.map((img, i) => (
+              {safeImages.map((img, i) => (
                 <button
                   key={i}
                   onClick={() => setActiveImageIdx(i)}
@@ -296,7 +421,7 @@ export default function ProductDetailPage({
           {/* Main Showcase Image */}
           <div className="relative flex-1 aspect-3/4 rounded-3xl overflow-hidden bg-neutral-100 border border-neutral-200/70 shadow-xs group">
             <Image
-              src={product.images[activeImageIdx] || product.images[0]}
+              src={mainImageSrc}
               alt={product.name}
               fill
               priority
@@ -396,62 +521,74 @@ export default function ProductDetailPage({
           </div>
 
           {/* Color Selector */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-neutral-900">
-                Color: <span className="font-normal text-neutral-600">{activeColor.name}</span>
-              </span>
+          {hasColors && activeColor && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-neutral-900">
+                  Color: <span className="font-normal text-neutral-600">{activeColor.name}</span>
+                </span>
+              </div>
+              <div className="flex items-center gap-2.5">
+                {product.colors.map((color, idx) => (
+                  <button
+                    key={color.name}
+                    onClick={() => handleColorSelect(idx)}
+                    className={`w-8 h-8 rounded-full border transition-all cursor-pointer ${
+                      selectedColorIdx === idx
+                        ? "ring-2 ring-neutral-900 ring-offset-2 border-white scale-105"
+                        : "border-black/20 hover:scale-105"
+                    }`}
+                    style={{ backgroundColor: color.hex }}
+                    title={color.name}
+                  />
+                ))}
+              </div>
             </div>
-            <div className="flex items-center gap-2.5">
-              {product.colors.map((color, idx) => (
-                <button
-                  key={color.name}
-                  onClick={() => handleColorSelect(idx)}
-                  className={`w-8 h-8 rounded-full border transition-all cursor-pointer ${
-                    selectedColorIdx === idx
-                      ? "ring-2 ring-neutral-900 ring-offset-2 border-white scale-105"
-                      : "border-black/20 hover:scale-105"
-                  }`}
-                  style={{ backgroundColor: color.hex }}
-                  title={color.name}
-                />
-              ))}
-            </div>
-          </div>
+          )}
 
           {/* Size Selector with Size Guide */}
-          <div className="space-y-2.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-neutral-900">
-                Size: <span className="font-normal text-neutral-600">{selectedSize}</span>
-              </span>
-              <button
-                type="button"
-                onClick={() => setIsSizeGuideOpen(true)}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-neutral-600 hover:text-neutral-950 underline cursor-pointer"
-              >
-                <Ruler className="w-3.5 h-3.5" /> Size Guide
-              </button>
+          {(hasSizes || Boolean(product.sizeGuide)) && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                {hasSizes ? (
+                  <span className="font-bold text-neutral-900">
+                    Size: <span className="font-normal text-neutral-600">{selectedSize || "Select"}</span>
+                  </span>
+                ) : (
+                  <span />
+                )}
+                {Boolean(product.sizeGuide) && (
+                  <button
+                    type="button"
+                    onClick={() => setIsSizeGuideOpen(true)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-neutral-600 hover:text-neutral-950 underline cursor-pointer"
+                  >
+                    <Ruler className="w-3.5 h-3.5" /> Size Guide
+                  </button>
+                )}
+              </div>
+              {hasSizes && (
+                <div className="flex flex-wrap gap-2">
+                  {displaySizes.map((sz) => (
+                    <button
+                      key={sz.name}
+                      disabled={!sz.inStock}
+                      onClick={() => handleSizeSelect(sz.name, sz.stockCount)}
+                      className={`min-w-12 h-11 px-3 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
+                        !sz.inStock
+                          ? "opacity-30 border-dashed line-through cursor-not-allowed bg-neutral-50 text-neutral-400"
+                          : selectedSize === sz.name
+                          ? "bg-neutral-900 text-white border-neutral-900 shadow-xs"
+                          : "bg-white text-neutral-800 border-neutral-200 hover:border-neutral-400"
+                      }`}
+                    >
+                      {sz.name}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
-            <div className="flex flex-wrap gap-2">
-              {product.sizes.map((sz) => (
-                <button
-                  key={sz.name}
-                  disabled={!sz.inStock}
-                  onClick={() => setSelectedSize(sz.name)}
-                  className={`min-w-12 h-11 px-3 text-xs font-bold rounded-xl border transition-all cursor-pointer ${
-                    !sz.inStock
-                      ? "opacity-30 border-dashed line-through cursor-not-allowed bg-neutral-50 text-neutral-400"
-                      : selectedSize === sz.name
-                      ? "bg-neutral-900 text-white border-neutral-900 shadow-xs"
-                      : "bg-white text-neutral-800 border-neutral-200 hover:border-neutral-400"
-                  }`}
-                >
-                  {sz.name}
-                </button>
-              ))}
-            </div>
-          </div>
+          )}
 
           {/* Stock Indicator */}
           <div className="text-xs">
@@ -474,17 +611,17 @@ export default function ProductDetailPage({
               {/* Quantity Stepper */}
               <div className="flex items-center border border-neutral-200 rounded-full px-3 h-12 bg-white">
                 <button
-                  onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                  onClick={() => setQuantity(Math.max(1, clampedQuantity - 1))}
                   className="p-1 text-neutral-600 hover:text-neutral-950 transition-colors cursor-pointer"
                   aria-label="Decrease quantity"
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
                 <span className="w-10 text-center text-xs font-bold text-neutral-900">
-                  {quantity}
+                  {clampedQuantity}
                 </span>
                 <button
-                  onClick={() => setQuantity(Math.min(currentStockCount, quantity + 1))}
+                  onClick={() => setQuantity(Math.min(Math.max(1, currentStockCount), clampedQuantity + 1))}
                   className="p-1 text-neutral-600 hover:text-neutral-950 transition-colors cursor-pointer"
                   aria-label="Increase quantity"
                 >
@@ -494,12 +631,18 @@ export default function ProductDetailPage({
 
               {/* Add to Bag Button */}
               <button
-                onClick={handleAddToCart}
-                disabled={!isSelectedSizeInStock}
+                onClick={() => void handleAddToCart()}
+                disabled={!isSelectedSizeInStock || isAddingToCart}
                 className="flex-1 h-12 bg-neutral-950 hover:bg-neutral-800 text-white rounded-full font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all active:scale-98 cursor-pointer disabled:opacity-50"
               >
                 <ShoppingBag className="w-4 h-4" />
-                <span>Add to Bag • {formatPrice(currentPrice * quantity)}</span>
+                <span>
+                  {isAddingToCart
+                    ? "Adding..."
+                    : isSelectedSizeInStock
+                    ? `Add to Bag • ${formatPrice(currentPrice * clampedQuantity)}`
+                    : "Out of Stock"}
+                </span>
               </button>
 
               {/* Wishlist Button */}
@@ -557,22 +700,24 @@ export default function ProductDetailPage({
       />
 
       {/* Related Products */}
-      <div className="pt-10 border-t border-neutral-200">
-        <h2 className="text-xl font-black text-neutral-900 tracking-tight mb-6">
-          Pair It With / Related Styles
-        </h2>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6">
-          {relatedProducts.map((p) => (
-            <ProductCard key={p.id} product={p} />
-          ))}
+      {relatedProducts.length > 0 && (
+        <div className="pt-10 border-t border-neutral-200">
+          <h2 className="text-xl font-black text-neutral-900 tracking-tight mb-6">
+            Pair It With / Related Styles
+          </h2>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6">
+            {relatedProducts.map((p) => (
+              <ProductCard key={p.id} product={p} />
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Fullscreen Image Zoom Modal */}
       <Modal isOpen={isZoomOpen} onClose={() => setIsZoomOpen(false)} maxWidth="4xl">
         <div className="relative aspect-4/5 w-full rounded-2xl overflow-hidden bg-neutral-100">
           <Image
-            src={product.images[activeImageIdx] || product.images[0]}
+            src={mainImageSrc}
             alt={product.name}
             fill
             className="object-contain"
@@ -580,56 +725,56 @@ export default function ProductDetailPage({
         </div>
       </Modal>
 
-      {/* Sizing Guide Modal */}
-      <Modal
-        isOpen={isSizeGuideOpen}
-        onClose={() => setIsSizeGuideOpen(false)}
-        maxWidth="lg"
-        title="Garment Sizing Guide"
-        description="All measurements are in inches. Measured flat across the garment."
-      >
-        <div className="overflow-x-auto text-xs pt-2">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-neutral-200 font-bold text-neutral-900">
-                <th className="py-2">Size</th>
-                <th className="py-2">Chest / Waist</th>
-                <th className="py-2">Length</th>
-                <th className="py-2">Sleeve</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-neutral-100 text-neutral-600">
-              <tr>
-                <td className="py-2.5 font-bold text-neutral-900">S</td>
-                <td>36 - 38 in</td>
-                <td>27.5 in</td>
-                <td>33.5 in</td>
-              </tr>
-              <tr>
-                <td className="py-2.5 font-bold text-neutral-900">M</td>
-                <td>39 - 41 in</td>
-                <td>28.5 in</td>
-                <td>34.5 in</td>
-              </tr>
-              <tr>
-                <td className="py-2.5 font-bold text-neutral-900">L</td>
-                <td>42 - 44 in</td>
-                <td>29.5 in</td>
-                <td>35.5 in</td>
-              </tr>
-              <tr>
-                <td className="py-2.5 font-bold text-neutral-900">XL</td>
-                <td>45 - 47 in</td>
-                <td>30.5 in</td>
-                <td>36.5 in</td>
-              </tr>
-            </tbody>
-          </table>
-          <p className="text-[11px] text-neutral-500 mt-4 leading-relaxed">
-            Need fit advice? Our stylists are available 7 days a week at care@wearday.com.
-          </p>
-        </div>
-      </Modal>
+      {/* Sizing Guide Modal (rendered only from real product.sizeGuide data) */}
+      {Boolean(product.sizeGuide) && (() => {
+        const sizeGuideRows = Array.isArray(product.sizeGuide) ? product.sizeGuide : null;
+        const sizeGuideCols = sizeGuideRows && sizeGuideRows.length > 0 ? Object.keys(sizeGuideRows[0]) : [];
+        return (
+          <Modal
+            isOpen={isSizeGuideOpen}
+            onClose={() => setIsSizeGuideOpen(false)}
+            maxWidth="lg"
+            title="Garment Sizing Guide"
+            description="Measurements provided for this garment."
+          >
+            <div className="overflow-x-auto text-xs pt-2">
+              {sizeGuideRows && sizeGuideRows.length > 0 ? (
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-neutral-200 font-bold text-neutral-900">
+                      {sizeGuideCols.map((col) => (
+                        <th key={col} className="py-2 capitalize">
+                          {col.replace(/_/g, " ")}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-100 text-neutral-600">
+                    {sizeGuideRows.map((row, idx) => (
+                      <tr key={idx}>
+                        {sizeGuideCols.map((col) => (
+                          <td key={col} className="py-2.5">
+                            {String(row[col] ?? "—")}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <div className="space-y-2 text-neutral-700">
+                  {Object.entries((product.sizeGuide as Record<string, unknown>) || {}).map(([k, v]) => (
+                    <div key={k} className="flex justify-between py-1.5 border-b border-neutral-100">
+                      <span className="font-bold text-neutral-900 capitalize">{k.replace(/_/g, " ")}</span>
+                      <span>{typeof v === "object" ? JSON.stringify(v) : String(v)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </Modal>
+        );
+      })()}
       {/* Customer Review Modal */}
       {product && (
         <ReviewModal

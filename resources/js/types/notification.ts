@@ -20,7 +20,7 @@ export interface Notification {
   read: boolean;
   readAt?: string | null;
   link?: string | null;
-  extra?: Record<string, any> | null;
+  extra?: Record<string, unknown> | null;
   data?: {
     orderId?: string;
     orderNumber?: string;

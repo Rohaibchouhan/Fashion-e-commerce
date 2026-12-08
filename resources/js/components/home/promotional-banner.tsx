@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, Leaf, Shield, Award } from "lucide-react";
+import { ArrowRight, Leaf } from "lucide-react";
 
 export const PromotionalBanner: React.FC = () => {
   return (

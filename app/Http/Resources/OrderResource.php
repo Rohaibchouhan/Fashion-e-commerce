@@ -2,7 +2,6 @@
 
 namespace App\Http\Resources;
 
-use App\Enums\OrderStatus;
 use App\Models\Setting;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -17,12 +16,7 @@ class OrderResource extends JsonResource
             'date' => $this->created_at->toISOString(),
             'status' => $this->status->value,
             'statusLabel' => $this->status->label(),
-            'canCancel' => in_array($this->status, [
-                OrderStatus::PLACED,
-                OrderStatus::CONFIRMED,
-                OrderStatus::PROCESSING,
-                OrderStatus::PACKED,
-            ], true),
+            'canCancel' => $this->isCancellable(),
             'cancelledAt' => $this->cancelled_at ? $this->cancelled_at->toISOString() : null,
             'cancellationReason' => $this->cancellation_reason,
             'paymentStatus' => $this->payment_status->value,
@@ -74,7 +68,7 @@ class OrderResource extends JsonResource
             'shippingAddress' => $this->shipping_address,
             'billingAddress' => $this->billing_address,
             'paymentMethod' => $this->payment_method,
-            'paymentLast4' => $this->payment_last4 ?? '8821',
+            'paymentLast4' => $this->payment_last4 ?: null,
             'timeline' => $this->timeline ?? [],
             'notes' => $this->notes,
         ];

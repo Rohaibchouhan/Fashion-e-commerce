@@ -4,6 +4,7 @@ import { User, Address } from "@/types/auth";
 import { ApiClient, ApiError } from "@/services/api-client";
 import { AuthService } from "@/services/auth.service";
 import { NotificationsService } from "@/services/notifications.service";
+import { useCartStore } from "@/stores/cart-store";
 import { deleteBrowserFcmToken, getStoredFcmToken } from "@/lib/firebase-messaging";
 
 interface AuthStore {
@@ -65,7 +66,8 @@ export const useAuthStore = create<AuthStore>()(
       },
 
       register: (name: string, email: string) => {
-        // Registered users receive official credentials from API responses
+        void name;
+        void email;
       },
 
       logout: () => {
@@ -75,8 +77,7 @@ export const useAuthStore = create<AuthStore>()(
         }
         void deleteBrowserFcmToken();
         AuthService.logout().catch(() => {});
-        ApiClient.setAuthToken(null);
-        ApiClient.rotateSessionId();
+        useCartStore.getState().resetLocalCart();
         set({
           user: null,
           isAuthenticated: false,

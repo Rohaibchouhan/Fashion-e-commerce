@@ -33,6 +33,7 @@ export default function AccountAddressesPage() {
     updateAddress,
     removeAddress,
     setDefaultAddress,
+    refreshUser,
   } = useAuthStore();
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingAddressId, setEditingAddressId] = useState<string | null>(null);
@@ -253,6 +254,7 @@ export default function AccountAddressesPage() {
                       try {
                         await AuthService.deleteAddress(addr.id);
                         removeAddress(addr.id);
+                        void refreshUser();
                         toast.info("Address Removed", "Address removed from your profile.");
                       } catch (err: unknown) {
                         const msg =

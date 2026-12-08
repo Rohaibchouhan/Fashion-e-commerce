@@ -14,7 +14,6 @@ export const RecommendedSection: React.FC = () => {
 
   useEffect(() => {
     let isMounted = true;
-    setIsLoading(true);
 
     ProductsService.getFeatured()
       .then((items) => {

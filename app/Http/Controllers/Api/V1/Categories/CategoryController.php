@@ -21,7 +21,10 @@ class CategoryController extends Controller
             $query->where('show_in_homepage_slider', true);
         }
 
-        $categories = $query->orderBy('sort_order')->orderBy('name')->withCount('products')->get();
+        $categories = $query->orderBy('sort_order')
+            ->orderBy('name')
+            ->withCount(['products' => fn ($q) => $q->where('is_active', true)])
+            ->get();
 
         return response()->json([
             'success' => true,
@@ -44,7 +47,7 @@ class CategoryController extends Controller
         if ($request->boolean('flat') || $request->boolean('strip')) {
             $query->orderBy('sort_order')->orderBy('name');
         } else {
-            $query->with(['children' => fn ($q) => $q->withCount('products')])
+            $query->with(['children' => fn ($q) => $q->withCount(['products' => fn ($pq) => $pq->where('is_active', true)])])
                 ->whereNull('parent_id')
                 ->orderBy('sort_order');
         }
@@ -53,7 +56,7 @@ class CategoryController extends Controller
             $query->whereIn('gender', [$request->gender, 'all', 'unisex']);
         }
 
-        $categories = $query->withCount('products')->get();
+        $categories = $query->withCount(['products' => fn ($q) => $q->where('is_active', true)])->get();
 
         return response()->json([
             'success' => true,

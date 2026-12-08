@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Search, X, ArrowRight, TrendingUp, Sparkles, Loader2 } from "lucide-react";
+import { Search, X, ArrowRight, TrendingUp, Sparkles } from "lucide-react";
 import { useUIStore } from "@/stores/ui-store";
 import { ProductsService } from "@/services/products.service";
 import { Product } from "@/types/product";
@@ -13,7 +13,6 @@ export const SearchModal: React.FC = () => {
   const { isSearchOpen, closeSearch } = useUIStore();
   const [query, setQuery] = useState("");
   const [searchResults, setSearchResults] = useState<Product[]>([]);
-  const [isSearching, setIsSearching] = useState(false);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -30,23 +29,19 @@ export const SearchModal: React.FC = () => {
   }, [isSearchOpen, closeSearch]);
 
   useEffect(() => {
-    if (!query.trim()) {
-      setSearchResults([]);
-      setIsSearching(false);
+    const trimmed = query.trim();
+    if (!trimmed) {
       return;
     }
 
-    setIsSearching(true);
     const timer = setTimeout(() => {
-      ProductsService.getAll({ search: query.trim(), limit: 6 })
+      ProductsService.getAll({ search: trimmed, limit: 6 })
         .then((res) => {
           setSearchResults(res.products);
-          setIsSearching(false);
         })
         .catch((err) => {
           console.error("Modal search failed:", err);
           setSearchResults([]);
-          setIsSearching(false);
         });
     }, 200);
 
@@ -121,7 +116,7 @@ export const SearchModal: React.FC = () => {
                       onClick={closeSearch}
                       className="p-3 rounded-2xl bg-neutral-50 hover:bg-neutral-100 flex items-center justify-between font-medium text-neutral-800 transition-colors"
                     >
-                      <span>Men's Essentials</span>
+                      <span>Men&apos;s Essentials</span>
                       <ArrowRight className="w-4 h-4 text-neutral-400" />
                     </Link>
                     <Link
@@ -129,7 +124,7 @@ export const SearchModal: React.FC = () => {
                       onClick={closeSearch}
                       className="p-3 rounded-2xl bg-neutral-50 hover:bg-neutral-100 flex items-center justify-between font-medium text-neutral-800 transition-colors"
                     >
-                      <span>Women's Essentials</span>
+                      <span>Women&apos;s Essentials</span>
                       <ArrowRight className="w-4 h-4 text-neutral-400" />
                     </Link>
                   </div>
@@ -180,7 +175,7 @@ export const SearchModal: React.FC = () => {
               </div>
             ) : (
               <div className="py-12 text-center">
-                <p className="text-sm text-neutral-700 font-semibold">No products found for "{query}"</p>
+                <p className="text-sm text-neutral-700 font-semibold">No products found for &ldquo;{query}&rdquo;</p>
                 <p className="text-xs text-neutral-500 mt-1">Try searching for tees, trousers, or overshirts.</p>
               </div>
             )}

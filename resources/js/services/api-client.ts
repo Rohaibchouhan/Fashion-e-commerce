@@ -36,7 +36,7 @@ export class ApiError extends Error {
   public errors?: Record<string, string[]>;
   public isTimeout: boolean;
   public isNetworkError: boolean;
-  public data?: any;
+  public data?: unknown;
 
   constructor(
     message: string,
@@ -44,7 +44,7 @@ export class ApiError extends Error {
     errors?: Record<string, string[]>,
     isTimeout = false,
     isNetworkError = false,
-    data?: any
+    data?: unknown
   ) {
     super(message);
     this.name = "ApiError";
@@ -58,7 +58,7 @@ export class ApiError extends Error {
 
 export interface RequestOptions extends Omit<RequestInit, "body"> {
   params?: Record<string, string | number | boolean | undefined | (string | number)[]>;
-  body?: any;
+  body?: unknown;
   timeoutMs?: number;
 }
 
@@ -219,14 +219,14 @@ export class ApiClient {
         success: true,
         data: responseData as T,
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
       clearTimeout(timeoutId);
 
       if (err instanceof ApiError) {
         throw err;
       }
 
-      if (err.name === "AbortError") {
+      if (err instanceof Error && err.name === "AbortError") {
         throw new ApiError(
           `Request to ${endpoint} timed out after ${timeoutMs}ms.`,
           408,
@@ -236,8 +236,9 @@ export class ApiClient {
         );
       }
 
+      const errMsg = err instanceof Error ? err.message : undefined;
       throw new ApiError(
-        err.message || "Network connection failed. Unable to communicate with server.",
+        errMsg || "Network connection failed. Unable to communicate with server.",
         0,
         undefined,
         false,
@@ -256,7 +257,7 @@ export class ApiClient {
 
   public static async post<T>(
     endpoint: string,
-    body?: any,
+    body?: unknown,
     options?: RequestOptions
   ): Promise<ApiResponse<T>> {
     return this.request<T>(endpoint, { method: "POST", body, ...options });
@@ -264,7 +265,7 @@ export class ApiClient {
 
   public static async put<T>(
     endpoint: string,
-    body?: any,
+    body?: unknown,
     options?: RequestOptions
   ): Promise<ApiResponse<T>> {
     return this.request<T>(endpoint, { method: "PUT", body, ...options });
@@ -272,7 +273,7 @@ export class ApiClient {
 
   public static async patch<T>(
     endpoint: string,
-    body?: any,
+    body?: unknown,
     options?: RequestOptions
   ): Promise<ApiResponse<T>> {
     return this.request<T>(endpoint, { method: "PATCH", body, ...options });

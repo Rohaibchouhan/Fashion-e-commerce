@@ -79,7 +79,11 @@ export class ReviewsService {
       { page }
     );
 
-    const raw = res as any;
+    const raw = res as unknown as {
+      stats?: GetReviewsResponse["stats"];
+      userReview?: GetReviewsResponse["userReview"];
+      userEligibility?: GetReviewsResponse["userEligibility"];
+    };
 
     return {
       data: res.data || [],

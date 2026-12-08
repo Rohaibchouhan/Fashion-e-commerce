@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/stores/auth-store";
 import { AuthService } from "@/services/auth.service";
 import { ApiError } from "@/services/api-client";
@@ -13,9 +14,11 @@ import { User, AlertCircle } from "lucide-react";
 function ProfileForm({
   user,
   onUpdated,
+  onEmailVerificationRequired,
 }: {
   user: AuthUser;
   onUpdated: (updated: Partial<AuthUser>) => void;
+  onEmailVerificationRequired: (newEmail: string) => void;
 }) {
   const [name, setName] = useState(user.name ?? "");
   const [email, setEmail] = useState(user.email ?? "");
@@ -58,6 +61,10 @@ function ProfileForm({
         email: trimmedEmail,
         phone: trimmedPhone || null,
       });
+      if (updatedUser.status === "pending_activation") {
+        onEmailVerificationRequired(updatedUser.email);
+        return;
+      }
       onUpdated(updatedUser);
       toast.success("Profile Updated", "Your contact preferences were saved.");
     } catch (err: unknown) {
@@ -132,6 +139,7 @@ function ProfileForm({
 }
 
 export default function AccountProfilePage() {
+  const router = useRouter();
   const {
     user,
     isAuthenticated,
@@ -139,7 +147,24 @@ export default function AccountProfilePage() {
     profileError,
     refreshUser,
     updateUser,
+    logout,
   } = useAuthStore();
+
+  const handleEmailVerificationRequired = async (newEmail: string) => {
+    if (typeof window !== "undefined") {
+      try {
+        window.sessionStorage.setItem("wearday_pending_activation_email", newEmail);
+      } catch {
+        // Ignore storage errors in restricted environments.
+      }
+    }
+    await logout();
+    toast.info(
+      "Verification Required",
+      "Your email changed. Please verify your new email address to continue."
+    );
+    router.replace(`/auth/activation?email=${encodeURIComponent(newEmail)}`);
+  };
 
   if (isHydratingProfile && !user) {
     return (
@@ -219,7 +244,14 @@ export default function AccountProfilePage() {
           </div>
         </div>
 
-        {user && <ProfileForm key={formKey} user={user} onUpdated={updateUser} />}
+        {user && (
+          <ProfileForm
+            key={formKey}
+            user={user}
+            onUpdated={updateUser}
+            onEmailVerificationRequired={handleEmailVerificationRequired}
+          />
+        )}
       </div>
     </div>
   );

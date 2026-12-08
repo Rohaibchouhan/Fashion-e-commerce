@@ -42,15 +42,16 @@ export default function ContactPage() {
       });
       setSubmittedTicket(res.ticket_number);
       toast.success("Message Dispatched", `Ticket ${res.ticket_number} created.`);
-    } catch (err: any) {
-      if (err?.errors) {
+    } catch (err: unknown) {
+      const apiErr = err as { errors?: Record<string, string[]>; message?: string };
+      if (apiErr?.errors) {
         const mapped: Record<string, string> = {};
-        Object.entries(err.errors).forEach(([field, msgs]) => {
+        Object.entries(apiErr.errors).forEach(([field, msgs]) => {
           if (Array.isArray(msgs) && msgs.length > 0) mapped[field] = msgs[0];
         });
         setFieldErrors(mapped);
       }
-      toast.error("Submission Failed", err?.message || "Unable to submit your message. Please try again.");
+      toast.error("Submission Failed", apiErr?.message || "Unable to submit your message. Please try again.");
     } finally {
       setIsSubmitting(false);
     }

@@ -7,7 +7,7 @@ import { ReturnsService } from "@/services/returns.service";
 import { ReturnRequest } from "@/types/return";
 import { RETURN_STATUS_DETAILS } from "@/constants";
 import { formatPrice, formatDate } from "@/lib/utils";
-import { RotateCcw, Plus, ArrowRight, ShieldCheck, FileText } from "lucide-react";
+import { RotateCcw, Plus, ArrowRight, FileText } from "lucide-react";
 
 export default function AccountReturnsPage() {
   const [returns, setReturns] = useState<ReturnRequest[]>([]);

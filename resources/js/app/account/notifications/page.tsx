@@ -11,8 +11,6 @@ import {
   Tag,
   Shield,
   ExternalLink,
-  Sliders,
-  Check,
 } from "lucide-react";
 
 export default function AccountNotificationsPage() {
@@ -129,7 +127,7 @@ export default function AccountNotificationsPage() {
         ].map((tab) => (
           <button
             key={tab.id}
-            onClick={() => setFilter(tab.id as any)}
+            onClick={() => setFilter(tab.id as "all" | "unread" | "order" | "promo")}
             className={`px-4 py-2 text-xs font-bold rounded-full border transition-all cursor-pointer ${
               filter === tab.id
                 ? "bg-neutral-900 text-white border-neutral-900"

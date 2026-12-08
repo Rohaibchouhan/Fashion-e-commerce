@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { useAuthStore } from "@/stores/auth-store";
+import { useCartStore } from "@/stores/cart-store";
 import { AuthService } from "@/services/auth.service";
 import { CheckCircle2 } from "lucide-react";
 import { APP_CONFIG } from "@/constants";
@@ -17,20 +18,15 @@ function ActivationForm() {
   const setAuth = useAuthStore((s) => s.setAuth);
 
   const initialEmail = searchParams.get("email") || "";
-  const [email, setEmail] = useState(initialEmail);
+  const [email, setEmail] = useState(
+    () => initialEmail || (typeof window !== "undefined" ? sessionStorage.getItem("wearday_pending_activation_email") || "" : "")
+  );
   const [code, setCode] = useState("");
   const [isVerifying, setIsVerifying] = useState(false);
   const [isResending, setIsResending] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [verified, setVerified] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!email && typeof window !== "undefined") {
-      const saved = sessionStorage.getItem("wearday_pending_activation_email");
-      if (saved) setEmail(saved);
-    }
-  }, [email]);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -52,16 +48,18 @@ function ActivationForm() {
       setIsVerifying(true);
       const res = await AuthService.verifyActivationOtp(email.trim(), code.trim());
       setAuth(res.user, res.token);
+      void useCartStore.getState().syncCart();
       if (typeof window !== "undefined") {
         sessionStorage.removeItem("wearday_pending_activation_email");
       }
       setVerified(true);
       toast.success("Account Activated!", "Your email has been verified. Welcome aboard!");
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const apiErr = err as { errors?: { code?: string[]; email?: string[] }; message?: string };
       const msg =
-        err?.errors?.code?.[0] ||
-        err?.errors?.email?.[0] ||
-        err?.message ||
+        apiErr?.errors?.code?.[0] ||
+        apiErr?.errors?.email?.[0] ||
+        apiErr?.message ||
         "Invalid or expired verification code.";
       setErrorMessage(msg);
       toast.error("Verification Failed", msg);
@@ -83,10 +81,11 @@ function ActivationForm() {
       const res = await AuthService.resendActivationOtp(email.trim());
       setCooldown(60);
       toast.info("Code Sent", res.message);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const apiErr = err as { errors?: { email?: string[] }; message?: string };
       const msg =
-        err?.errors?.email?.[0] ||
-        err?.message ||
+        apiErr?.errors?.email?.[0] ||
+        apiErr?.message ||
         "Unable to resend verification code right now.";
       setErrorMessage(msg);
       toast.error("Resend Failed", msg);

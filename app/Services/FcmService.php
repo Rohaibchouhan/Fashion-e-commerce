@@ -87,7 +87,7 @@ class FcmService
         $now = now();
         $claimToken = Str::uuid()->toString();
 
-        $candidateIds = PushOutbox::query()
+        $candidateIds = $this->outboxQuery()
             ->where(function ($q) use ($now) {
                 $q->where('status', PushOutbox::STATUS_PENDING)
                     ->orWhere(function ($q2) use ($now) {
@@ -110,7 +110,7 @@ class FcmService
         $failedCount = 0;
 
         foreach ($candidateIds as $id) {
-            $claimed = PushOutbox::query()
+            $claimed = $this->outboxQuery()
                 ->where('id', $id)
                 ->where(function ($q) use ($now) {
                     $q->where('status', PushOutbox::STATUS_PENDING)
@@ -130,12 +130,25 @@ class FcmService
                 continue;
             }
 
-            $row = PushOutbox::where('id', $id)->where('claim_token', $claimToken)->first();
+            $row = $this->outboxQuery()->where('id', $id)->where('claim_token', $claimToken)->first();
             if (! $row) {
                 continue;
             }
 
             $claimedCount++;
+
+            if (! is_array($row->payload) || empty($row->payload['title']) || empty($row->payload['message'])) {
+                $row->update([
+                    'status' => PushOutbox::STATUS_FAILED,
+                    'attempts' => $row->attempts + 1,
+                    'next_attempt_at' => null,
+                    'claim_token' => null,
+                    'lease_until' => null,
+                    'last_error' => 'Malformed push outbox payload: missing title or message.',
+                ]);
+                $failedCount++;
+                continue;
+            }
 
             try {
                 $summary = $this->sendToUser((int) $row->user_id, (string) $row->audience, (array) $row->payload);
@@ -164,7 +177,7 @@ class FcmService
                     ]);
                     $failedCount++;
                 } else {
-                    $backoffSeconds = 30 * (2 ** max(0, $nextAttempts - 1));
+                    $backoffSeconds = $this->calculateBackoffSeconds($nextAttempts);
                     $row->update([
                         'status' => PushOutbox::STATUS_PENDING,
                         'attempts' => $nextAttempts,
@@ -176,17 +189,22 @@ class FcmService
                     $retriedCount++;
                 }
             } catch (\Throwable $e) {
-                Log::warning('Push outbox row processing exception: ' . $e->getMessage(), ['outbox_id' => $row->id]);
+                $errorClass = $e::class;
+                Log::warning('Push outbox row processing exception.', [
+                    'outbox_id' => $row->id,
+                    'error_class' => $errorClass,
+                ]);
                 $nextAttempts = $row->attempts + 1;
+                $exhausted = $nextAttempts >= $row->max_attempts;
                 $row->update([
-                    'status' => $nextAttempts >= $row->max_attempts ? PushOutbox::STATUS_FAILED : PushOutbox::STATUS_PENDING,
+                    'status' => $exhausted ? PushOutbox::STATUS_FAILED : PushOutbox::STATUS_PENDING,
                     'attempts' => $nextAttempts,
-                    'next_attempt_at' => $nextAttempts >= $row->max_attempts ? null : now()->addSeconds(60),
+                    'next_attempt_at' => $exhausted ? null : now()->addSeconds($this->calculateBackoffSeconds($nextAttempts)),
                     'claim_token' => null,
                     'lease_until' => null,
-                    'last_error' => Str::limit($e->getMessage(), 500),
+                    'last_error' => "Outbox processing error ({$errorClass}).",
                 ]);
-                if ($nextAttempts >= $row->max_attempts) {
+                if ($exhausted) {
                     $failedCount++;
                 } else {
                     $retriedCount++;
@@ -201,6 +219,16 @@ class FcmService
             'failed' => $failedCount,
             'skipped' => false,
         ];
+    }
+
+    public function calculateBackoffSeconds(int $attempt): int
+    {
+        return 30 * (2 ** max(0, $attempt - 1));
+    }
+
+    protected function outboxQuery()
+    {
+        return PushOutbox::query();
     }
 
     /**

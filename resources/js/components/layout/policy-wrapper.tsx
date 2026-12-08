@@ -1,7 +1,6 @@
 import React from "react";
 import Link from "next/link";
 import { Breadcrumb } from "@/components/ui/breadcrumb";
-import { APP_CONFIG } from "@/constants";
 
 interface PolicyWrapperProps {
   title: string;

@@ -3,12 +3,15 @@
 namespace App\Services\Payments;
 
 use App\Enums\PaymentStatus;
+use App\Enums\ReturnStatus;
+use App\Events\ReturnStatusUpdatedEvent;
 use App\Models\ActivityLog;
 use App\Models\Payment;
 use App\Models\PaymentTransaction;
 use App\Models\Refund;
 use App\Models\RefundAttempt;
 use App\Models\RefundTransaction;
+use App\Models\ReturnRequest;
 use App\Models\User;
 use Exception;
 use Illuminate\Http\Client\ConnectionException;
@@ -387,28 +390,44 @@ class PaymentRefundService
                 $refundModel
             );
 
-            $refundModel->update([
-                'status' => 'processed',
-                'gateway_refund_id' => $result['refund_id'] ?? null,
-                'processed_by' => $actor?->id ?? auth()->id(),
-                'processed_at' => now(),
-                'notes' => 'Refund retried and processed successfully.',
-            ]);
+            DB::transaction(function () use ($refundModel, $payment, $result, $actor) {
+                $refundModel->update([
+                    'status' => 'processed',
+                    'gateway_refund_id' => $result['refund_id'] ?? null,
+                    'processed_by' => $actor?->id ?? auth()->id(),
+                    'processed_at' => now(),
+                    'notes' => 'Refund retried and processed successfully.',
+                ]);
 
-            RefundTransaction::create([
-                'refund_id' => $refundModel->id,
-                'amount' => $refundModel->amount,
-                'gateway' => $payment->provider ?? $payment->payment_method ?? 'stripe',
-                'reference' => $result['refund_id'] ?? null,
-                'status' => 'success',
-                'response_payload' => $result,
-            ]);
+                RefundTransaction::create([
+                    'refund_id' => $refundModel->id,
+                    'amount' => $refundModel->amount,
+                    'gateway' => $payment->provider ?? $payment->payment_method ?? 'stripe',
+                    'reference' => $result['refund_id'] ?? null,
+                    'status' => 'success',
+                    'response_payload' => $result,
+                ]);
 
-            ActivityLog::log(
-                'refund.retried_success',
-                "Refund #{$refundModel->refund_number} for Order #{$refundModel->order?->order_number} retried successfully.",
-                $refundModel
-            );
+                if ($refundModel->return_id) {
+                    $returnRequest = ReturnRequest::where('id', $refundModel->return_id)->lockForUpdate()->first();
+                    if (
+                        $returnRequest
+                        && !in_array($returnRequest->status, [ReturnStatus::REFUNDED, ReturnStatus::COMPLETED], true)
+                        && $returnRequest->status instanceof ReturnStatus
+                        && $returnRequest->status->canTransitionTo(ReturnStatus::REFUNDED)
+                    ) {
+                        $prevStatus = $returnRequest->status->value;
+                        $returnRequest->update(['status' => ReturnStatus::REFUNDED]);
+                        event(new ReturnStatusUpdatedEvent($returnRequest, $prevStatus, ReturnStatus::REFUNDED->value));
+                    }
+                }
+
+                ActivityLog::log(
+                    'refund.retried_success',
+                    "Refund #{$refundModel->refund_number} for Order #{$refundModel->order?->order_number} retried successfully.",
+                    $refundModel
+                );
+            }, 3);
 
             return $refundModel->fresh(['order', 'payment', 'transactions']);
         } catch (Exception $e) {

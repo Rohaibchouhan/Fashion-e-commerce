@@ -5,6 +5,16 @@
 
 @section('content')
 <div class="space-y-6 text-xs">
+    @if($errors->any())
+    <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 space-y-1">
+        <div class="font-bold">Please fix the following validation error(s):</div>
+        <ul class="list-disc list-inside space-y-0.5 text-[11px]">
+            @foreach($errors->all() as $err)
+                <li>{{ $err }}</li>
+            @endforeach
+        </ul>
+    </div>
+    @endif
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
         <div class="lg:col-span-2 space-y-6">
@@ -167,6 +177,8 @@
                         <form action="{{ route('admin.cms.sections.update', $sec->id) }}" method="POST" class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
                             @csrf
                             @method('PUT')
+                            <input type="hidden" name="_form_section_id" value="{{ $sec->id }}">
+                            @php($isThisEditFailed = (string) old('_form_section_id') === (string) $sec->id)
                             <div class="sm:col-span-3">
                                 <label class="block font-semibold text-slate-600 mb-1">Section Key *</label>
                                 <input type="text" name="section_key" value="{{ $sec->section_key }}" required class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono text-[11px]">
@@ -190,6 +202,15 @@
                                 </label>
                                 <button type="submit" class="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded font-medium cursor-pointer">Save</button>
                             </div>
+                            <div class="sm:col-span-12">
+                                <label class="block font-semibold text-slate-600 mb-1">Content JSON <span class="font-normal text-slate-400">(e.g. {"product_ids": [1, 2, 3]} for outfit_builder)</span></label>
+                                <textarea name="content_json" rows="2" class="w-full px-2.5 py-1.5 rounded border {{ $isThisEditFailed && $errors->has('content_json') ? 'border-rose-400 bg-rose-50/40' : 'border-slate-300' }} font-mono text-[11px]" placeholder='{"product_ids": [1, 2, 3]}'>{{ $isThisEditFailed ? old('content_json', $sec->content ? json_encode($sec->content) : '') : ($sec->content ? json_encode($sec->content) : '') }}</textarea>
+                                @if($isThisEditFailed)
+                                    @error('content_json')
+                                        <p class="mt-1 text-[11px] font-medium text-rose-600">{{ $message }}</p>
+                                    @enderror
+                                @endif
+                            </div>
                         </form>
                     </div>
                     @empty
@@ -198,6 +219,8 @@
 
                     <form action="{{ route('admin.cms.sections.store') }}" method="POST" class="pt-4 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
                         @csrf
+                        <input type="hidden" name="_form_section_id" value="create">
+                        @php($isCreateFailed = old('_form_section_id') === 'create')
                         <div class="sm:col-span-3">
                             <label class="block font-semibold text-slate-600 mb-1">Section Key *</label>
                             <input type="text" name="section_key" required placeholder="e.g. trust_badges" class="w-full px-2.5 py-1.5 rounded border border-slate-300 font-mono text-[11px]">
@@ -217,6 +240,15 @@
                         <div class="sm:col-span-2">
                             <input type="hidden" name="is_active" value="1">
                             <button type="submit" class="w-full py-1.5 bg-slate-950 hover:bg-slate-800 text-white rounded font-semibold cursor-pointer">Add Section</button>
+                        </div>
+                        <div class="sm:col-span-12">
+                            <label class="block font-semibold text-slate-600 mb-1">Content JSON (optional; required for <span class="font-mono">outfit_builder</span>)</label>
+                            <textarea name="content_json" rows="2" class="w-full px-2.5 py-1.5 rounded border {{ $isCreateFailed && $errors->has('content_json') ? 'border-rose-400 bg-rose-50/40' : 'border-slate-300' }} font-mono text-[11px]" placeholder='{"product_ids": [1, 2, 3]}'>{{ $isCreateFailed ? old('content_json', '') : '' }}</textarea>
+                            @if($isCreateFailed)
+                                @error('content_json')
+                                    <p class="mt-1 text-[11px] font-medium text-rose-600">{{ $message }}</p>
+                                @enderror
+                            @endif
                         </div>
                     </form>
                 </div>

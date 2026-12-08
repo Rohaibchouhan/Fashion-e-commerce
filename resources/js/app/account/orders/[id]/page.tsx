@@ -13,8 +13,6 @@ import {
   ArrowLeft,
   Truck,
   Printer,
-  RotateCcw,
-  ShieldCheck,
   CheckCircle2,
   PenLine,
   Clock,
@@ -61,8 +59,17 @@ export default function OrderDetailsPage({
   }, [orderId]);
 
   useEffect(() => {
-    loadOrder();
-  }, [loadOrder]);
+    let active = true;
+    OrdersService.getByIdDetailed(orderId).then((res) => {
+      if (!active) return;
+      setOrder(res.order);
+      setLoadError(res.error);
+      setIsLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, [orderId]);
 
   useEffect(() => {
     if (order?.paymentMethod?.toLowerCase().includes("bank") && order.paymentStatus !== "paid") {
@@ -97,10 +104,11 @@ export default function OrderDetailsPage({
       setTransferNotes("");
       setProofFile(null);
       await loadOrder();
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : undefined;
       setProofFeedback({
         type: "error",
-        message: err?.message || "Failed to upload bank transfer proof.",
+        message: msg || "Failed to upload bank transfer proof.",
       });
     } finally {
       setIsUploadingProof(false);
@@ -367,14 +375,14 @@ export default function OrderDetailsPage({
             </h3>
             <div className="text-xs text-neutral-700 space-y-1">
               <p className="font-bold text-neutral-900">
-                {order.shippingAddress?.firstName || (order.shippingAddress as any)?.first_name}{" "}
-                {order.shippingAddress?.lastName || (order.shippingAddress as any)?.last_name}
+                {order.shippingAddress?.firstName || (order.shippingAddress as unknown as { first_name?: string })?.first_name}{" "}
+                {order.shippingAddress?.lastName || (order.shippingAddress as unknown as { last_name?: string })?.last_name}
               </p>
               <p>{order.shippingAddress?.street}</p>
               {order.shippingAddress?.apartment && <p>{order.shippingAddress.apartment}</p>}
               <p>
                 {order.shippingAddress?.city}, {order.shippingAddress?.state}{" "}
-                {order.shippingAddress?.zipCode || (order.shippingAddress as any)?.postal_code}
+                {order.shippingAddress?.zipCode || (order.shippingAddress as unknown as { postal_code?: string })?.postal_code}
               </p>
               <p>{order.shippingAddress?.country}</p>
             </div>

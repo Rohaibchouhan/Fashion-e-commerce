@@ -8,13 +8,19 @@ use App\Models\EmailLog;
 use App\Services\NotificationService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Throwable;
 
 class SendReturnStatusNotificationListener implements ShouldQueue
 {
     use InteractsWithQueue;
 
     public int $tries = 3;
+
+    public int $timeout = 30;
+
+    public bool $failOnTimeout = true;
 
     public array $backoff = [10, 30, 60];
 
@@ -40,6 +46,15 @@ class SendReturnStatusNotificationListener implements ShouldQueue
                 'status' => $event->newStatus,
             ],
             'sent_at' => now(),
+        ]);
+    }
+
+    public function failed(ReturnStatusUpdatedEvent $event, Throwable $exception): void
+    {
+        Log::error('SendReturnStatusNotificationListener failed permanently.', [
+            'return_id' => $event->returnRequest->id ?? null,
+            'status' => $event->newStatus,
+            'error_class' => $exception::class,
         ]);
     }
 }

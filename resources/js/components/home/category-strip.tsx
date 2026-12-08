@@ -27,7 +27,6 @@ export const CategoryStrip: React.FC = () => {
   // Fetch dynamic categories from the homepage slider API endpoint
   useEffect(() => {
     let isMounted = true;
-    setIsLoading(true);
 
     CategoriesService.getHomepageSlider()
       .then((data) => {

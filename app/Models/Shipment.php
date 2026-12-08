@@ -11,6 +11,13 @@ class Shipment extends Model
 {
     use HasFactory;
 
+    public const DISPATCHED_STATUSES = [
+        'picked_up',
+        'in_transit',
+        'out_for_delivery',
+        'delivered',
+    ];
+
     protected $fillable = [
         'order_id',
         'carrier',

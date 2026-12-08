@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -13,7 +13,6 @@ import {
   User,
   Shield,
   LogOut,
-  ChevronRight,
 } from "lucide-react";
 import { useAuthStore } from "@/stores/auth-store";
 import { useNotificationStore } from "@/stores/notification-store";
@@ -32,11 +31,11 @@ export default function AccountLayout({ children }: { children: React.ReactNode 
   } = useAuthStore();
   const unreadCount = useNotificationStore((s) => s.getUnreadCount());
   const wishlistCount = useWishlistStore((s) => s.items.length);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
 
   useEffect(() => {
     if (mounted && isAuthenticated && !hasHydratedProfile) {

@@ -1,4 +1,5 @@
 import { apiClient } from "./api-client";
+import type { Product } from "@/types/product";
 
 export interface PageData {
   id: string;
@@ -62,6 +63,7 @@ export interface HomepageSectionData {
   title: string;
   subtitle?: string | null;
   content?: Record<string, unknown> | unknown[] | null;
+  resolved_products?: Product[];
   is_active: boolean;
   sort_order: number;
 }
@@ -82,11 +84,11 @@ export class CmsService {
     options?: { revalidate?: number; cache?: RequestCache }
   ): Promise<PageData | null> {
     try {
-      const fetchConfig: any = options?.cache
+      const fetchConfig = (options?.cache
         ? { cache: options.cache }
         : options?.revalidate !== undefined
         ? { next: { revalidate: options.revalidate } }
-        : { cache: "no-store" };
+        : { cache: "no-store" }) as RequestInit;
 
       const res = await apiClient.get<PageData>(
         `/content/pages/${encodeURIComponent(slug)}`,
@@ -99,11 +101,12 @@ export class CmsService {
       }
 
       return res.data;
-    } catch (error: any) {
-      if (error?.status === 404) {
+    } catch (error: unknown) {
+      const apiErr = error as { status?: number; message?: string };
+      if (apiErr?.status === 404) {
         return null;
       }
-      console.warn(`[CmsService.getPage] Failed to retrieve page '${slug}':`, error?.message || error);
+      console.warn(`[CmsService.getPage] Failed to retrieve page '${slug}':`, apiErr?.message || error);
       return null;
     }
   }
@@ -119,11 +122,11 @@ export class CmsService {
   ): Promise<FaqData[]> {
     try {
       const params = category && category !== "all" ? { category } : undefined;
-      const fetchConfig: any = options?.cache
+      const fetchConfig = (options?.cache
         ? { cache: options.cache }
         : options?.revalidate !== undefined
         ? { next: { revalidate: options.revalidate } }
-        : { cache: "no-store" };
+        : { cache: "no-store" }) as RequestInit;
 
       const res = await apiClient.get<FaqData[]>(
         "/content/faqs",
@@ -136,8 +139,9 @@ export class CmsService {
       }
 
       return res.data;
-    } catch (error: any) {
-      console.warn("[CmsService.getFaqs] Failed to retrieve FAQs:", error?.message || error);
+    } catch (error: unknown) {
+      const apiErr = error as { message?: string };
+      console.warn("[CmsService.getFaqs] Failed to retrieve FAQs:", apiErr?.message || error);
       return [];
     }
   }
@@ -150,11 +154,11 @@ export class CmsService {
     options?: { revalidate?: number; cache?: RequestCache }
   ): Promise<FooterPageItem[]> {
     try {
-      const fetchConfig: any = options?.cache
+      const fetchConfig = (options?.cache
         ? { cache: options.cache, next: { tags: ["footer-pages"] } }
         : options?.revalidate !== undefined
         ? { next: { revalidate: options.revalidate, tags: ["footer-pages"] } }
-        : { next: { tags: ["footer-pages"] } };
+        : { next: { tags: ["footer-pages"] } }) as RequestInit;
 
       const res = await apiClient.get<FooterPageItem[]>(
         "/content/footer-pages",
@@ -167,8 +171,9 @@ export class CmsService {
       }
 
       return res.data;
-    } catch (error: any) {
-      console.warn("[CmsService.getFooterPages] Error fetching footer policy pages:", error?.message || error);
+    } catch (error: unknown) {
+      const apiErr = error as { message?: string };
+      console.warn("[CmsService.getFooterPages] Error fetching footer policy pages:", apiErr?.message || error);
       return [];
     }
   }
@@ -183,11 +188,11 @@ export class CmsService {
   ): Promise<FooterMenuData> {
     const empty: FooterMenuData = { collection: [], help_support: [], policies: [] };
     try {
-      const fetchConfig: any = options?.cache
+      const fetchConfig = (options?.cache
         ? { cache: options.cache, next: { tags: ["footer-pages"] } }
         : options?.revalidate !== undefined
         ? { next: { revalidate: options.revalidate, tags: ["footer-pages"] } }
-        : { next: { tags: ["footer-pages"] } };
+        : { next: { tags: ["footer-pages"] } }) as RequestInit;
 
       const res = await apiClient.get<FooterMenuData>(
         "/content/footer-menu",
@@ -204,8 +209,9 @@ export class CmsService {
         help_support: Array.isArray(res.data.help_support) ? res.data.help_support : [],
         policies: Array.isArray(res.data.policies) ? res.data.policies : [],
       };
-    } catch (error: any) {
-      console.warn("[CmsService.getFooterMenu] Error fetching footer menu:", error?.message || error);
+    } catch (error: unknown) {
+      const apiErr = error as { message?: string };
+      console.warn("[CmsService.getFooterMenu] Error fetching footer menu:", apiErr?.message || error);
       return empty;
     }
   }

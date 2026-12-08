@@ -21,6 +21,7 @@ use App\Http\Controllers\Admin\RefundController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\ReturnController;
 use App\Http\Controllers\Admin\ReviewController;
+use App\Http\Controllers\Admin\RoleController;
 use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Admin\ShippingController;
 use Illuminate\Support\Facades\Route;
@@ -153,6 +154,8 @@ Route::prefix('admin')->middleware(['auth', 'active.user', 'admin.staff'])->grou
     // Refunds
     Route::get('/refunds', [RefundController::class, 'index'])->name('admin.refunds')->middleware('permission:payments.view');
     Route::post('/refunds/{refund}/retry', [RefundController::class, 'retry'])->name('admin.refunds.retry')->middleware('permission:refunds.retry');
+    Route::post('/refunds/{refund}/complete-manual', [RefundController::class, 'completeManual'])->name('admin.refunds.complete_manual')->middleware('permission:refunds.process');
+    Route::post('/refunds/{refund}/reject-manual', [RefundController::class, 'rejectManual'])->name('admin.refunds.reject_manual')->middleware('permission:refunds.process');
 
     // Customers
     Route::get('/customers', [CustomerController::class, 'index'])->name('admin.customers')->middleware('permission:customers.view');
@@ -165,6 +168,7 @@ Route::prefix('admin')->middleware(['auth', 'active.user', 'admin.staff'])->grou
     Route::get('/contacts', [ContactController::class, 'index'])->name('admin.contacts')->middleware('permission:customers.view');
     Route::get('/contacts/{contact}', [ContactController::class, 'show'])->name('admin.contacts.show')->middleware('permission:customers.view');
     Route::post('/contacts/{contact}/status', [ContactController::class, 'updateStatus'])->name('admin.contacts.status')->middleware('permission:customers.manage');
+    Route::post('/contacts/{contact}/reply', [ContactController::class, 'reply'])->name('admin.contacts.reply')->middleware('permission:customers.manage');
 
     // Newsletter Subscribers
     Route::get('/newsletter', [NewsletterController::class, 'index'])->name('admin.newsletter')->middleware('permission:customers.view');
@@ -290,6 +294,17 @@ Route::prefix('admin')->middleware(['auth', 'active.user', 'admin.staff'])->grou
         Route::post('/users/{user}/toggle', [AdminUserController::class, 'toggleStatus'])->name('admin.users.toggle');
         Route::match(['post', 'delete'], '/users/{user}/delete', [AdminUserController::class, 'destroy'])->name('admin.users.destroy');
         Route::delete('/users/{user}', [AdminUserController::class, 'destroy']);
+
+        // Roles & Permissions CRUD
+        Route::get('/roles', [RoleController::class, 'index'])->name('admin.roles');
+        Route::get('/roles/create', [RoleController::class, 'create'])->name('admin.roles.create');
+        Route::post('/roles', [RoleController::class, 'store'])->name('admin.roles.store');
+        Route::get('/roles/{role}', [RoleController::class, 'show'])->name('admin.roles.show');
+        Route::get('/roles/{role}/edit', [RoleController::class, 'edit'])->name('admin.roles.edit');
+        Route::post('/roles/{role}', [RoleController::class, 'update'])->name('admin.roles.update');
+        Route::put('/roles/{role}', [RoleController::class, 'update']);
+        Route::match(['post', 'delete'], '/roles/{role}/delete', [RoleController::class, 'destroy'])->name('admin.roles.destroy');
+        Route::delete('/roles/{role}', [RoleController::class, 'destroy']);
     });
 
     // Email Delivery Audit Logs

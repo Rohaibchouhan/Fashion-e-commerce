@@ -17,7 +17,6 @@ import {
   ArrowLeft,
   RotateCcw,
   Upload,
-  CheckCircle2,
   X,
   AlertCircle,
 } from "lucide-react";
@@ -40,6 +39,7 @@ function ReturnFormContent() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [isLoadingOrders, setIsLoadingOrders] = useState(true);
   const [selectedOrderId, setSelectedOrderId] = useState<string>("");
+  const [selectedItems, setSelectedItems] = useState<string[]>([]);
 
   useEffect(() => {
     let isMounted = true;
@@ -50,6 +50,10 @@ function ReturnFormContent() {
           setOrders(data);
           const initialId = preselectedOrderId || data[0]?.id || "";
           setSelectedOrderId(initialId);
+          const initialOrder = data.find((o) => o.id === initialId) || data[0];
+          setSelectedItems(
+            initialOrder?.items && initialOrder.items.length > 0 ? [initialOrder.items[0].id] : []
+          );
         }
       } catch (err) {
         console.error("Failed to load orders for return:", err);
@@ -65,7 +69,6 @@ function ReturnFormContent() {
 
   const currentOrder = orders.find((o) => o.id === selectedOrderId) || orders[0];
 
-  const [selectedItems, setSelectedItems] = useState<string[]>([]);
   const [returnReasons, setReturnReasons] = useState<Record<string, string>>({});
   const [returnComments, setReturnComments] = useState<Record<string, string>>({});
   const [resolution, setResolution] = useState<"refund" | "exchange">("refund");
@@ -85,14 +88,6 @@ function ReturnFormContent() {
       selectedPhotosRef.current.forEach((p) => URL.revokeObjectURL(p.previewUrl));
     };
   }, []);
-
-  useEffect(() => {
-    if (currentOrder && currentOrder.items && currentOrder.items.length > 0) {
-      setSelectedItems([currentOrder.items[0].id]);
-    } else {
-      setSelectedItems([]);
-    }
-  }, [currentOrder?.id]);
 
   const toggleItem = (itemId: string) => {
     if (selectedItems.includes(itemId)) {
@@ -247,7 +242,7 @@ function ReturnFormContent() {
         <RotateCcw className="w-10 h-10 text-neutral-300 mx-auto" />
         <h2 className="text-lg font-bold text-neutral-900">No Orders Available</h2>
         <p className="text-xs text-neutral-500 max-w-sm mx-auto">
-          You don't have any orders eligible for returns at this time.
+          You don&apos;t have any orders eligible for returns at this time.
         </p>
         <Link
           href="/shop"

@@ -17,9 +17,6 @@ import {
   RotateCcw,
   Heart,
   ArrowRight,
-  Clock,
-  Sparkles,
-  ShieldCheck,
 } from "lucide-react";
 
 export default function AccountOverviewPage() {
@@ -228,7 +225,7 @@ export default function AccountOverviewPage() {
           <div className="py-8 text-center text-xs text-neutral-400">Loading order history...</div>
         ) : orders.length === 0 ? (
           <div className="py-8 text-center space-y-2">
-            <p className="text-xs text-neutral-500">You haven't placed any orders yet.</p>
+            <p className="text-xs text-neutral-500">You haven&apos;t placed any orders yet.</p>
             <Link
               href="/shop"
               className="inline-block text-xs font-bold text-neutral-900 hover:underline"

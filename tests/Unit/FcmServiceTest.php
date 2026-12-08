@@ -149,4 +149,18 @@ class FcmServiceTest extends TestCase
         $this->assertFalse($result['invalid_token']);
         $this->assertSame(503, $result['status']);
     }
+
+    public function test_process_outbox_skips_cleanly_when_fcm_is_unconfigured(): void
+    {
+        Config::set('services.firebase.enabled', false);
+
+        $service = new FcmService();
+        $result = $service->processOutbox(50);
+
+        $this->assertTrue($result['skipped'] ?? false);
+        $this->assertSame(0, $result['claimed']);
+        $this->assertSame(0, $result['sent']);
+        $this->assertSame(0, $result['retried']);
+        $this->assertSame(0, $result['failed']);
+    }
 }

@@ -48,7 +48,7 @@ class ProductController extends Controller
 
     public function featured(): JsonResponse
     {
-        $products = Product::with(['category', 'variants', 'images'])
+        $products = Product::with(['category', 'variants' => fn ($q) => $q->where('is_active', true)->with('inventory'), 'images'])
             ->where('is_active', true)
             ->where('is_featured', true)
             ->limit(8)
@@ -62,7 +62,7 @@ class ProductController extends Controller
 
     public function trending(): JsonResponse
     {
-        $products = Product::with(['category', 'variants', 'images'])
+        $products = Product::with(['category', 'variants' => fn ($q) => $q->where('is_active', true)->with('inventory'), 'images'])
             ->where('is_active', true)
             ->where('is_trending', true)
             ->limit(8)
@@ -76,7 +76,7 @@ class ProductController extends Controller
 
     public function bestsellers(): JsonResponse
     {
-        $products = Product::with(['category', 'variants', 'images'])
+        $products = Product::with(['category', 'variants' => fn ($q) => $q->where('is_active', true)->with('inventory'), 'images'])
             ->where('is_active', true)
             ->where('is_bestseller', true)
             ->limit(8)
@@ -88,12 +88,10 @@ class ProductController extends Controller
         ]);
     }
 
-    public function newArrivals(): JsonResponse
+    public function newArrivals(Request $request): JsonResponse
     {
-        $products = Product::with(['category', 'variants', 'images'])
-            ->where('is_active', true)
-            ->where('is_new', true)
-            ->limit(8)
+        $products = $this->productService
+            ->buildNewArrivalsQuery($request->query('gender'))
             ->get();
 
         return response()->json([

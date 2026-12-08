@@ -12,8 +12,6 @@ import {
   Package,
   Truck,
   ArrowRight,
-  Eye,
-  RefreshCw,
   RotateCcw,
   PenLine,
   Clock,
@@ -45,8 +43,21 @@ export default function AccountOrdersPage() {
   }, []);
 
   useEffect(() => {
-    fetchOrders();
-  }, [fetchOrders]);
+    let active = true;
+    OrdersService.getAll()
+      .then((data) => {
+        if (active) setOrders(data);
+      })
+      .catch((err) => {
+        console.error("Failed to fetch customer orders:", err);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filteredOrders = orders.filter((order) => {
     const matchesStatus = statusFilter === "all" || order.status === statusFilter;

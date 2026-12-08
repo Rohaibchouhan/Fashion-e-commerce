@@ -8,13 +8,19 @@ use App\Models\EmailLog;
 use App\Services\NotificationService;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Throwable;
 
 class SendOrderStatusNotificationListener implements ShouldQueue
 {
     use InteractsWithQueue;
 
     public int $tries = 3;
+
+    public int $timeout = 30;
+
+    public bool $failOnTimeout = true;
 
     public array $backoff = [10, 30, 60];
 
@@ -41,6 +47,15 @@ class SendOrderStatusNotificationListener implements ShouldQueue
                 'location' => $event->location,
             ],
             'sent_at' => now(),
+        ]);
+    }
+
+    public function failed(OrderStatusUpdatedEvent $event, Throwable $exception): void
+    {
+        Log::error('SendOrderStatusNotificationListener failed permanently.', [
+            'order_id' => $event->order->id ?? null,
+            'status' => $event->newStatus,
+            'error_class' => $exception::class,
         ]);
     }
 }

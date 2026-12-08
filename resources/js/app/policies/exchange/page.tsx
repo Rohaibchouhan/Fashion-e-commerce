@@ -11,7 +11,7 @@ export default function ExchangePolicyPage() {
       <section className="space-y-3">
         <h2 className="text-base font-bold text-neutral-900">1. Instant Exchanges</h2>
         <p>
-          We want your everyday wardrobe to fit flawlessly. If you need a different size or alternative colorway, our self-service portal allows instant exchange reservations so your replacement piece doesn't sell out while your return package is in transit.
+          We want your everyday wardrobe to fit flawlessly. If you need a different size or alternative colorway, our self-service portal allows instant exchange reservations so your replacement piece doesn&apos;t sell out while your return package is in transit.
         </p>
       </section>
 

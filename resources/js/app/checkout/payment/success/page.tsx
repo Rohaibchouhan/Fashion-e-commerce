@@ -17,14 +17,16 @@ function PaymentSuccessContent() {
   const sessionId = searchParams.get("session_id") || undefined;
   const token = searchParams.get("token") || undefined;
 
-  const [status, setStatus] = useState<"verifying" | "verified" | "error">("verifying");
-  const [message, setMessage] = useState("Verifying your payment with the provider...");
+  const [status, setStatus] = useState<"verifying" | "verified" | "error">(
+    orderNumber ? "verifying" : "error"
+  );
+  const [message, setMessage] = useState(
+    orderNumber ? "Verifying your payment with the provider..." : "Missing order reference."
+  );
   const [orderId, setOrderId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!orderNumber) {
-      setStatus("error");
-      setMessage("Missing order reference.");
       return;
     }
 
@@ -52,11 +54,12 @@ function PaymentSuccessContent() {
           router.replace(`/order-confirmation/${res.order.id}`);
         }, 1200);
       })
-      .catch((err: any) => {
+      .catch((err: unknown) => {
         if (!active) return;
+        const msg = err instanceof Error ? err.message : undefined;
         setStatus("error");
         setMessage(
-          err?.message ||
+          msg ||
             "We could not immediately verify your payment. If funds were authorized, your order will update automatically once the webhook arrives."
         );
       });

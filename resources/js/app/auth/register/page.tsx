@@ -67,17 +67,18 @@ export default function RegisterPage() {
       setAuth(res.user, res.token);
       toast.success("Account Created", "Welcome to the WearDay community.");
       router.push("/account");
-    } catch (err: any) {
-      if (err.errors) {
+    } catch (err: unknown) {
+      const apiErr = err as { errors?: Record<string, string[]>; message?: string };
+      if (apiErr?.errors) {
         const mappedErrors: Record<string, string> = {};
-        Object.entries(err.errors).forEach(([field, messages]) => {
+        Object.entries(apiErr.errors).forEach(([field, messages]) => {
           if (Array.isArray(messages) && messages.length > 0) {
             mappedErrors[field] = messages[0];
           }
         });
         setFieldErrors(mappedErrors);
       }
-      toast.error("Registration Failed", err.message || "An error occurred during registration.");
+      toast.error("Registration Failed", apiErr?.message || "An error occurred during registration.");
     } finally {
       setIsLoading(false);
     }

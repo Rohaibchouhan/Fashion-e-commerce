@@ -1,2 +1,4 @@
 # WearDay Laravel Scheduler (runs every minute; individual tasks control their own cadence)
+# On shared hosting (e.g. Hostinger) without Supervisor, schedule:run also executes
+# bounded `queue:work --stop-when-empty --tries=3 --timeout=30 --max-time=50` every minute.
 * * * * * cd /var/www/wearday && php artisan schedule:run >> /dev/null 2>&1

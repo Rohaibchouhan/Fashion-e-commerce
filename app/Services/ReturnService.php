@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\PaymentStatus;
 use App\Enums\ReturnStatus;
 use App\Events\ReturnStatusUpdatedEvent;
+use App\Models\ActivityLog;
 use App\Models\Exchange;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -288,6 +290,12 @@ class ReturnService
         $this->assertCanTransition($returnRequest, ReturnStatus::REFUNDED);
 
         return DB::transaction(function () use ($returnRequest, $adminUserId) {
+            // Acquire Order lock before ReturnRequest lock to match OrderService::cancelOrder() lock order and prevent concurrent over-refunding.
+            $orderId = $returnRequest->order_id ?? ($returnRequest->relationLoaded('order') ? $returnRequest->getRelation('order')?->id : null);
+            $order = $orderId
+                ? Order::where('id', $orderId)->lockForUpdate()->first()
+                : null;
+
             if ($returnRequest->exists) {
                 $lockedReturn = ReturnRequest::where('id', $returnRequest->id)->lockForUpdate()->first();
                 if ($lockedReturn) {
@@ -300,13 +308,15 @@ class ReturnService
             }
 
             $existingActiveRefund = Refund::where('return_id', $returnRequest->id)
-                ->whereIn('status', ['processed', 'processing', 'pending', 'manual_required'])
+                ->whereIn('status', ['processed', 'pending', 'manual_required'])
                 ->exists();
             if ($existingActiveRefund) {
                 throw new Exception("A refund has already been processed or recorded for return RMA #{$returnRequest->rma_number}.");
             }
 
-            $order = $returnRequest->order;
+            if (! $order && $returnRequest->order_id) {
+                $order = Order::where('id', $returnRequest->order_id)->lockForUpdate()->first();
+            }
             if (! $order) {
                 throw new Exception("Cannot process refund: original order for RMA #{$returnRequest->rma_number} was not found.");
             }
@@ -316,6 +326,14 @@ class ReturnService
             $amount = (float) $returnRequest->refund_amount;
             if ($amount <= 0) {
                 throw new Exception("Refund amount must be greater than zero.");
+            }
+
+            $existingOrderRefundsTotal = (float) Refund::where('order_id', $order->id)
+                ->whereIn('status', ['processed', 'pending', 'manual_required'])
+                ->sum('amount');
+            $remainingOrderRefundable = max(0.0, round((float) $order->total - $existingOrderRefundsTotal, 2));
+            if ($amount > $remainingOrderRefundable) {
+                throw new Exception("Requested refund amount (\${$amount}) exceeds remaining refundable order amount (\${$remainingOrderRefundable}).");
             }
 
             $refundNumber = 'REF-' . strtoupper(bin2hex(random_bytes(5)));
@@ -386,6 +404,151 @@ class ReturnService
 
             return $refund;
         });
+    }
+
+    public function completeManualRefund(
+        Refund $refund,
+        User $actor,
+        ?string $payoutReference = null,
+        ?string $notes = null
+    ): Refund {
+        return DB::transaction(function () use ($refund, $actor, $payoutReference, $notes) {
+            $refundLocked = Refund::where('id', $refund->id)->lockForUpdate()->firstOrFail();
+
+            if ($refundLocked->payment_id !== null) {
+                throw new Exception("Refund #{$refundLocked->refund_number} is linked to a payment record and must be processed through the payment gateway.");
+            }
+
+            if ($refundLocked->status === 'processed') {
+                throw new Exception("Refund #{$refundLocked->refund_number} has already been completed.");
+            }
+
+            if ($refundLocked->status === 'rejected') {
+                throw new Exception("Refund #{$refundLocked->refund_number} has been rejected and cannot be completed.");
+            }
+
+            if (! in_array($refundLocked->status, ['manual_required', 'pending'], true)) {
+                throw new Exception("Refund #{$refundLocked->refund_number} with status '{$refundLocked->status}' cannot be manually completed.");
+            }
+
+            $order = $refundLocked->order_id
+                ? Order::where('id', $refundLocked->order_id)->lockForUpdate()->first()
+                : null;
+
+            if (! $order) {
+                throw new Exception("Cannot complete manual refund #{$refundLocked->refund_number}: associated order was not found.");
+            }
+
+            $amount = (float) $refundLocked->amount;
+            if ($amount <= 0) {
+                throw new Exception("Refund amount must be greater than zero.");
+            }
+
+            $otherProcessedTotal = (float) Refund::where('order_id', $order->id)
+                ->where('id', '!=', $refundLocked->id)
+                ->where('status', 'processed')
+                ->sum('amount');
+
+            $remainingOrderRefundable = max(0.0, round((float) $order->total - $otherProcessedTotal, 2));
+            if ($amount > $remainingOrderRefundable) {
+                throw new Exception("Manual refund amount (\${$amount}) exceeds remaining refundable order amount (\${$remainingOrderRefundable}).");
+            }
+
+            $cleanReference = $payoutReference !== null && trim($payoutReference) !== '' ? trim($payoutReference) : null;
+            $cleanNotes = $notes !== null && trim($notes) !== '' ? trim($notes) : null;
+
+            $refundLocked->update([
+                'status' => 'processed',
+                'gateway_refund_id' => $cleanReference ?? $refundLocked->gateway_refund_id,
+                'processed_by' => $actor->id,
+                'processed_at' => now(),
+                'notes' => $cleanNotes ?? $refundLocked->notes ?? 'Manual refund completed by administrator.',
+            ]);
+
+            RefundTransaction::create([
+                'refund_id' => $refundLocked->id,
+                'amount' => $amount,
+                'gateway' => 'manual',
+                'reference' => $cleanReference,
+                'status' => 'success',
+                'response_payload' => array_filter([
+                    'manual' => true,
+                    'completed_by' => $actor->id,
+                    'payout_reference' => $cleanReference,
+                    'notes' => $cleanNotes,
+                ], fn ($v) => $v !== null),
+            ]);
+
+            if ($refundLocked->return_id) {
+                $returnRequest = ReturnRequest::where('id', $refundLocked->return_id)->lockForUpdate()->first();
+                if ($returnRequest && ! in_array($returnRequest->status, [ReturnStatus::REFUNDED, ReturnStatus::COMPLETED], true)) {
+                    $this->assertCanTransition($returnRequest, ReturnStatus::REFUNDED);
+                    $prevStatus = $returnRequest->status->value;
+                    $returnRequest->update(['status' => ReturnStatus::REFUNDED]);
+                    event(new ReturnStatusUpdatedEvent($returnRequest, $prevStatus, ReturnStatus::REFUNDED->value));
+                }
+            }
+
+            $totalProcessedOnOrder = round($otherProcessedTotal + $amount, 2);
+            $newOrderPaymentStatus = $totalProcessedOnOrder >= round((float) $order->total, 2)
+                ? PaymentStatus::REFUNDED
+                : PaymentStatus::PARTIALLY_REFUNDED;
+            $order->update(['payment_status' => $newOrderPaymentStatus]);
+
+            ActivityLog::log(
+                'refund.manual_completed',
+                "Manually completed refund #{$refundLocked->refund_number} (\${$amount}) for Order #{$order->order_number}.",
+                $refundLocked
+            );
+
+            return $refundLocked->fresh(['order', 'returnRequest', 'processedBy', 'transactions']);
+        }, 3);
+    }
+
+    public function rejectManualRefund(
+        Refund $refund,
+        User $actor,
+        string $reason
+    ): Refund {
+        $trimmedReason = trim($reason);
+        if ($trimmedReason === '') {
+            throw new Exception('A rejection reason is required to reject a manual refund.');
+        }
+
+        return DB::transaction(function () use ($refund, $actor, $trimmedReason) {
+            $refundLocked = Refund::where('id', $refund->id)->lockForUpdate()->firstOrFail();
+
+            if ($refundLocked->payment_id !== null) {
+                throw new Exception("Refund #{$refundLocked->refund_number} is linked to a payment record and cannot be manually rejected here.");
+            }
+
+            if ($refundLocked->status === 'processed') {
+                throw new Exception("Refund #{$refundLocked->refund_number} has already been completed and cannot be rejected.");
+            }
+
+            if ($refundLocked->status === 'rejected') {
+                throw new Exception("Refund #{$refundLocked->refund_number} has already been rejected.");
+            }
+
+            if (! in_array($refundLocked->status, ['manual_required', 'pending'], true)) {
+                throw new Exception("Refund #{$refundLocked->refund_number} with status '{$refundLocked->status}' cannot be rejected.");
+            }
+
+            $refundLocked->update([
+                'status' => 'rejected',
+                'processed_by' => $actor->id,
+                'processed_at' => now(),
+                'notes' => $trimmedReason,
+            ]);
+
+            ActivityLog::log(
+                'refund.manual_rejected',
+                "Rejected manual refund #{$refundLocked->refund_number}. Reason: {$trimmedReason}",
+                $refundLocked
+            );
+
+            return $refundLocked->fresh(['order', 'returnRequest', 'processedBy', 'transactions']);
+        }, 3);
     }
 
     protected function assertCanTransition(ReturnRequest $returnRequest, ReturnStatus $target): void

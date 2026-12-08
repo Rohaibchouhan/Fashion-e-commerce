@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Refund;
 use App\Services\PaymentService;
+use App\Services\ReturnService;
 use Exception;
 use Illuminate\Http\Request;
 
@@ -34,6 +35,50 @@ class RefundController extends Controller
         }
     }
 
+    public function completeManual(Request $request, Refund $refund, ReturnService $returnService)
+    {
+        $this->authorizeProcess($request);
+
+        $validated = $request->validate([
+            'payout_reference' => 'nullable|string|max:120',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        try {
+            $returnService->completeManualRefund(
+                $refund,
+                $request->user(),
+                $validated['payout_reference'] ?? null,
+                $validated['notes'] ?? null
+            );
+
+            return back()->with('success', "Manual refund #{$refund->refund_number} marked as completed.");
+        } catch (Exception $e) {
+            return back()->with('error', "Failed to complete manual refund #{$refund->refund_number}: " . $e->getMessage());
+        }
+    }
+
+    public function rejectManual(Request $request, Refund $refund, ReturnService $returnService)
+    {
+        $this->authorizeProcess($request);
+
+        $validated = $request->validate([
+            'rejection_reason' => 'required|string|max:500',
+        ]);
+
+        try {
+            $returnService->rejectManualRefund(
+                $refund,
+                $request->user(),
+                $validated['rejection_reason']
+            );
+
+            return back()->with('success', "Manual refund #{$refund->refund_number} marked as rejected.");
+        } catch (Exception $e) {
+            return back()->with('error', "Failed to reject manual refund #{$refund->refund_number}: " . $e->getMessage());
+        }
+    }
+
     protected function authorizeView(Request $request): void
     {
         $user = $request->user();
@@ -47,6 +92,14 @@ class RefundController extends Controller
         $user = $request->user();
         if (!$user || (!$user->isSuperAdmin() && !$user->hasRole(['super_admin', 'admin']) && !$user->hasPermission('refunds.retry'))) {
             abort(403, 'Unauthorized. Administrative permission (refunds.retry) required.');
+        }
+    }
+
+    protected function authorizeProcess(Request $request): void
+    {
+        $user = $request->user();
+        if (!$user || (!$user->isSuperAdmin() && !$user->hasRole(['super_admin', 'admin']) && !$user->hasPermission('refunds.process'))) {
+            abort(403, 'Unauthorized. Administrative permission (refunds.process) required.');
         }
     }
 }

@@ -9,7 +9,9 @@ export class ProductsService {
     params: ProductFilterParams = {}
   ): Promise<{ products: Product[]; total: number; meta?: PaginationMeta }> {
     try {
-      const queryParams: Record<string, any> = { ...params };
+      const queryParams: Record<string, string | number | boolean | undefined | (string | number)[]> = {
+        ...(params as Record<string, string | number | boolean | undefined | (string | number)[]>),
+      };
 
       // Map filter properties cleanly for backend parameter parsing
       if (params.sizes && params.sizes.length > 0) {
@@ -41,8 +43,9 @@ export class ProductsService {
     try {
       const res = await ApiClient.get<Product>(`/products/${encodeURIComponent(slug)}`);
       return res.data || null;
-    } catch (error: any) {
-      if (error?.status === 404) return null;
+    } catch (error: unknown) {
+      const apiErr = error as { status?: number };
+      if (apiErr?.status === 404) return null;
       console.error(`[ProductsService.getBySlug] Error fetching product ${slug}:`, error);
       throw error;
     }
@@ -55,8 +58,9 @@ export class ProductsService {
     try {
       const res = await ApiClient.get<Product>(`/products/${encodeURIComponent(id)}`);
       return res.data || null;
-    } catch (error: any) {
-      if (error?.status === 404) return null;
+    } catch (error: unknown) {
+      const apiErr = error as { status?: number };
+      if (apiErr?.status === 404) return null;
       console.error(`[ProductsService.getById] Error fetching product id ${id}:`, error);
       throw error;
     }
@@ -131,14 +135,26 @@ export class ProductsService {
   /**
    * Fetch related products based on current item category and gender.
    */
-  public static async getRelated(slug: string): Promise<Product[]> {
+  public static async getRelated(
+    slug: string,
+    currentProduct?: { categorySlug?: string; gender?: string }
+  ): Promise<Product[]> {
     try {
-      const current = await this.getBySlug(slug);
-      if (!current) return [];
+      const category = currentProduct?.categorySlug;
+      const gender = currentProduct?.gender;
+      let resolvedCategory = category;
+      let resolvedGender = gender;
+
+      if (!resolvedCategory) {
+        const current = await this.getBySlug(slug);
+        if (!current) return [];
+        resolvedCategory = current.categorySlug;
+        resolvedGender = current.gender;
+      }
 
       const res = await ApiClient.get<Product[]>("/products", {
-        category: current.categorySlug,
-        gender: current.gender,
+        category: resolvedCategory,
+        gender: resolvedGender,
         limit: 5,
       });
 

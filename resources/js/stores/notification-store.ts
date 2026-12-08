@@ -112,10 +112,11 @@ export const useNotificationStore = create<NotificationStore>()((set, get) => ({
           error: null,
         };
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const apiErr = err as { message?: string };
       set({
         isLoading: false,
-        error: err?.message || "Failed to load notifications.",
+        error: apiErr?.message || "Failed to load notifications.",
       });
     }
   },

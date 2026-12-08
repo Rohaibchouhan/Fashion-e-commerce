@@ -5,8 +5,8 @@ import Link from "next/link";
 import { Drawer } from "@/components/ui/drawer";
 import { useUIStore } from "@/stores/ui-store";
 import { useAuthStore } from "@/stores/auth-store";
-import { NAVIGATION_LINKS, CATEGORIES, APP_CONFIG } from "@/constants";
-import { ChevronDown, ChevronRight, User, Heart, ShoppingBag, ShieldCheck, HelpCircle } from "lucide-react";
+import { NAVIGATION_LINKS, APP_CONFIG } from "@/constants";
+import { ChevronDown, ChevronRight, ShoppingBag, ShieldCheck, HelpCircle } from "lucide-react";
 
 export const MobileNavDrawer: React.FC = () => {
   const { isMobileMenuOpen, closeMobileMenu } = useUIStore();

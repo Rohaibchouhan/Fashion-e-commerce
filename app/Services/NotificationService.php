@@ -259,16 +259,27 @@ class NotificationService
                 return;
             }
 
-            PushOutbox::create([
+            $normalizedDedupeKey = $outboxDedupeKey ? Str::limit($outboxDedupeKey, 191, '') : null;
+
+            $attributes = [
                 'notification_id' => $notificationId,
                 'user_id' => $userId,
                 'audience' => $audience,
-                'dedupe_key' => $outboxDedupeKey ? Str::limit($outboxDedupeKey, 191, '') : null,
+                'dedupe_key' => $normalizedDedupeKey,
                 'payload' => $payload,
                 'status' => PushOutbox::STATUS_PENDING,
                 'attempts' => 0,
                 'max_attempts' => 3,
-            ]);
+            ];
+
+            if ($normalizedDedupeKey !== null) {
+                PushOutbox::firstOrCreate(
+                    ['dedupe_key' => $normalizedDedupeKey],
+                    $attributes
+                );
+            } else {
+                PushOutbox::create($attributes);
+            }
         } catch (\Throwable $e) {
             Log::warning('Failed to enqueue push outbox record: ' . $e->getMessage(), [
                 'user_id' => $userId,

@@ -107,5 +107,6 @@ Schedule::command('ecommerce:cancel-expired-orders')->everyTenMinutes()->without
 Schedule::command('ecommerce:check-low-stock')->hourly()->withoutOverlapping();
 Schedule::command('blog:publish-scheduled')->everyMinute()->withoutOverlapping();
 Schedule::command('ecommerce:reconcile-refunds')->everyFiveMinutes()->withoutOverlapping();
-Schedule::command('notifications:process-push-outbox --limit=50')->everyMinute();
+Schedule::command('notifications:process-push-outbox --limit=50')->everyMinute()->withoutOverlapping(2);
+Schedule::command('queue:work --stop-when-empty --tries=3 --timeout=30 --max-time=50')->everyMinute()->withoutOverlapping(2);
 

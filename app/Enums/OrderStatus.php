@@ -53,6 +53,21 @@ enum OrderStatus: string
     }
 
     /**
+     * Statuses eligible for pre-dispatch customer cancellation.
+     *
+     * @return array<OrderStatus>
+     */
+    public static function cancellableStatuses(): array
+    {
+        return [
+            self::PLACED,
+            self::CONFIRMED,
+            self::PROCESSING,
+            self::PACKED,
+        ];
+    }
+
+    /**
      * Get allowed target statuses from the current status.
      *
      * @return array<OrderStatus>
@@ -69,6 +84,7 @@ enum OrderStatus: string
             self::OUT_FOR_DELIVERY => [self::DELIVERED],
             self::DELIVERED => [], // Terminal fulfillment state
             self::CANCELLED => [], // Terminal cancellation state
+            self::PAYMENT_RECEIVED_STOCK_UNAVAILABLE => [], // Requires manual resolution
         };
     }
 

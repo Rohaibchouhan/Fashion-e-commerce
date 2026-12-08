@@ -24,7 +24,7 @@ export default function CartPage() {
     getTax,
     getTotal,
     coupon,
-    applyCoupon,
+    applyBackendCart,
     removeCoupon,
     orderNotes,
     setOrderNotes,
@@ -50,19 +50,31 @@ export default function CartPage() {
 
   const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!couponInput.trim()) return;
+    if (loadingCoupon) return;
+    if (!couponInput.trim()) {
+      setPromoError("Please enter a promo code.");
+      return;
+    }
 
     try {
       setLoadingCoupon(true);
       setPromoError(null);
       const res = await CartService.applyCoupon(couponInput);
-      applyCoupon(res.coupon);
+      applyBackendCart(res.cart);
       toast.success("Promo Code Applied", res.coupon.description);
       setCouponInput("");
-    } catch (err: any) {
-      const msg = err.message || "Please check the code and try again.";
+    } catch (err: unknown) {
+      const apiErr = err as { status?: number; isNetworkError?: boolean; isTimeout?: boolean; message?: string };
+      let msg = apiErr?.message || "Please check the code and try again.";
+      if (apiErr?.isNetworkError || apiErr?.isTimeout) {
+        msg = apiErr.message || "Unable to reach the server. Please check your connection and try again.";
+      } else if (apiErr?.status === 401 || apiErr?.status === 403) {
+        msg = apiErr.message || "Please sign in to apply this promo code.";
+      } else if (apiErr?.status && apiErr.status >= 500) {
+        msg = "Coupon service is temporarily unavailable. Please try again shortly.";
+      }
       setPromoError(msg);
-      toast.error("Invalid Code", msg);
+      toast.error("Coupon Not Applied", msg);
     } finally {
       setLoadingCoupon(false);
     }
